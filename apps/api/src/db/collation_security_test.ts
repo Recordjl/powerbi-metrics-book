@@ -166,8 +166,13 @@ async function expectRebuilt(
   const withText = new Set(await btreesWithATextKey(url));
   // A guard on the query above: the schema has dozens of these.
   expect(withText.size).toBeGreaterThan(50);
+  // Its key is a UUID. The rebuild also covers partial indexes because their
+  // predicates can depend on collation even when their keys do not.
+  const partial = "metric_calculation_changed_idx";
+  expect(before.has(partial)).toBe(true);
   for (const name of await btreesOf(url)) {
-    if (withText.has(name)) expect(after.get(name)).not.toBe(before.get(name));
+    if (withText.has(name) || name === partial)
+      expect(after.get(name)).not.toBe(before.get(name));
     else expect(after.get(name)).toBe(before.get(name));
   }
   for (const name of LEFT_ALONE_THOUGH_NOT_BTREE) {
