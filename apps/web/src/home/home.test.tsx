@@ -551,15 +551,13 @@ const hit = (name: string): SearchHit => ({
 it.each([false, true])(
   "autofocuses search only when the person has not focused another control (focused: %s)",
   async (focused) => {
-    const media = vi
-      .spyOn(window, "matchMedia")
-      .mockImplementation(
-        (query) =>
-          ({
-            matches: query === "(pointer: fine)",
-            media: query,
-          }) as MediaQueryList,
-      );
+    const media = vi.spyOn(window, "matchMedia").mockImplementation(
+      (query) =>
+        ({
+          matches: query === "(pointer: fine)",
+          media: query,
+        }) as MediaQueryList,
+    );
     const button = document.body.appendChild(document.createElement("button"));
     if (focused) button.focus();
     const view = await mount(VIEWER, { autoOpen: false });
