@@ -56,7 +56,12 @@ export function Home({ me, search = {} }: { me: Me; search?: HomeSearch }) {
     };
   }, [value, search, navigate]);
   useEffect(() => {
-    if (window.matchMedia("(pointer: fine)").matches) box.current?.focus();
+    if (
+      document.activeElement === document.body &&
+      window.matchMedia("(pointer: fine)").matches
+    ) {
+      box.current?.focus();
+    }
     const focus = (event: KeyboardEvent) => {
       const target = event.target;
       const editing =
