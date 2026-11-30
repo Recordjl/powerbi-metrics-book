@@ -151,7 +151,7 @@ services:
 
   cerbos:
     <<: *hardened
-    image: ghcr.io/cerbos/cerbos:0.57.0@sha256:e5e3b150b3cb0090975605254f255164567d67e233634199fb20972e3eaff300
+    image: ghcr.io/cerbos/cerbos:0.58.0@sha256:ef8fcc8b7a1b67fab17023113947b8f549a6225abca6cd693725242ad09322b4
     # The upstream image runs as root; Cerbos needs no user of its own.
     user: "10001:10001"
     command: [server, --config=/config/config.yaml]

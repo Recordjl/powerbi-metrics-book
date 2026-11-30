@@ -5,7 +5,7 @@
 # (tests/), then each example deployment in layering_tests/ on top of them.
 set -eu
 
-image=ghcr.io/cerbos/cerbos:0.57.0@sha256:e5e3b150b3cb0090975605254f255164567d67e233634199fb20972e3eaff300
+image=ghcr.io/cerbos/cerbos:0.58.0@sha256:ef8fcc8b7a1b67fab17023113947b8f549a6225abca6cd693725242ad09322b4
 access=$(cd "$(dirname "$0")" && pwd)
 
 compile() {
