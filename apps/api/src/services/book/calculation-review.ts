@@ -119,7 +119,8 @@ async function sourceTrees(db: Db, datasetId: string) {
         normalized === expression || normalized === null
           ? raw
           : hash(normalized);
-      const fingerprint = raw === null ? null : `${semantic}:${raw}`;
+      const fingerprint =
+        semantic === null || raw === null ? null : `${semantic}:${raw}`;
       const value = { fingerprint, dependencies };
       result.set(id, value);
       const size = 1 + dependencies.length;
@@ -348,13 +349,18 @@ type Comparison = {
   current_expression: string | null;
 };
 
+// An offset for a comparison group. A DAX part also carries the batch revision
+// so a second scan cannot silently replace the first half of a formula.
 function cursorPart(cursor?: string) {
-  if (!cursor) return { part: 0, revision: undefined };
-  const match = /^([a-f0-9]{64})\.([1-9][0-9]{0,5})$/.exec(cursor);
-  // PostgreSQL limits a text value to one GiB. Reject offsets outside that range before slicing.
-  if (!match || Number(match[2]) > 32767)
+  if (!cursor) return { start: 0, part: 0, revision: undefined };
+  const match = /^(\d{1,9})\.(\d{1,5})(?:\.([a-f0-9]{64}))?$/.exec(cursor);
+  if (!match || Number(match[2]) > 32767 || (Number(match[2]) > 0 && !match[3]))
     throw new ServiceError("invalid", "Invalid calculation review cursor.");
-  return { part: Number(match[2]), revision: match[1] };
+  return {
+    start: Number(match[1]),
+    part: Number(match[2]),
+    revision: match[3],
+  };
 }
 
 async function reviewBatch(
@@ -362,6 +368,7 @@ async function reviewBatch(
   metricId: string,
   allowed: SQL,
   hidesPii: boolean,
+  start: number,
   part: number,
   withText: boolean,
 ) {
@@ -377,7 +384,7 @@ async function reviewBatch(
     ), groups as (
       select source_id,version,min(variant_id::text)::uuid as representative,
         sum(hashtextextended(variant_id::text,0)::numeric)::text as membership
-      from versions group by source_id,version order by source_id,version limit ${BATCH + 1}
+      from versions group by source_id,version order by source_id,version limit ${BATCH + 1} offset ${start}
     )
     select g.source_id, g.version, g.membership,
       coalesce(c.current_name,c.reviewed_name) as measure_name,
@@ -403,9 +410,12 @@ async function reviewBatch(
       ]),
     )
     .digest("hex");
-  const token = createHash("sha256")
-    .update("confirm:" + revision)
-    .digest("hex");
+  const token =
+    String(start) +
+    "." +
+    createHash("sha256")
+      .update("confirm:" + revision)
+      .digest("hex");
   return {
     groups,
     more: result.rows.length > BATCH,
@@ -433,9 +443,21 @@ export async function calculationReview(
       calculation_review_token: "",
     };
   }
-  const { part, revision } = cursorPart(options.cursor);
-  const batch = await reviewBatch(db, metricId, allowed, hidesPii, part, true);
-  if ((revision && revision !== batch.revision) || part >= batch.maxParts)
+  const { start, part, revision } = cursorPart(options.cursor);
+  const batch = await reviewBatch(
+    db,
+    metricId,
+    allowed,
+    hidesPii,
+    start,
+    part,
+    true,
+  );
+  if (
+    (start > 0 && batch.groups.length === 0) ||
+    (revision && revision !== batch.revision) ||
+    part >= batch.maxParts
+  )
     throw staleReview();
   const next = part + 1 < batch.maxParts;
   return {
@@ -457,8 +479,10 @@ export async function calculationReview(
     ),
     calculation_review_token: next ? "" : batch.token,
     ...(next
-      ? { calculation_next_cursor: batch.revision + "." + String(part + 1) }
-      : {}),
+      ? { calculation_next_cursor: [start, part + 1, batch.revision].join(".") }
+      : batch.more
+        ? { calculation_next_cursor: String(start + BATCH) + ".0" }
+        : {}),
     ...(batch.maxParts > 1
       ? { calculation_part: part + 1, calculation_parts: batch.maxParts }
       : {}),
@@ -537,13 +561,30 @@ export async function confirmCalculations(
   expected?: string,
 ) {
   await startCalculationReview(db, metricId, allowed, hidesPii);
-  const batch = await reviewBatch(db, metricId, allowed, hidesPii, 0, false);
+  const encoded =
+    expected === undefined
+      ? undefined
+      : /^(\d{1,9})\.[a-f0-9]{64}$/.exec(expected);
+  if (expected !== undefined && !encoded) throw staleReview();
+  const start = Number(encoded?.[1] ?? 0);
+  const batch = await reviewBatch(
+    db,
+    metricId,
+    allowed,
+    hidesPii,
+    start,
+    0,
+    false,
+  );
   if (
     (batch.groups.length || expected !== undefined) &&
     batch.token !== expected
   )
     throw staleReview();
-  if (!batch.groups.length) return false;
+  if (!batch.groups.length) {
+    if (start > 0) throw staleReview();
+    return "unchanged";
+  }
   const visible = visibleChanges(db, metricId, allowed, hidesPii);
   const groups = batch.groups.map(({ source_id, version }) => ({
     source_id,
@@ -566,5 +607,5 @@ export async function confirmCalculations(
       reviewed_expression=c.current_expression,reviewed_fingerprint=c.current_fingerprint,changed=false
     from matched m where c.variant_id=m.variant_id and c.source_id=m.source_id
       and (c.current_name is not null or c.source_id=m.measure_id)`);
-  return true;
+  return batch.more || start > 0 ? "partial" : "complete";
 }

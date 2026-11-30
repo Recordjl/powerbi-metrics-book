@@ -114,9 +114,9 @@ def _show_metric(console: Console, metric: dict[str, Json]) -> None:
                     line(console, f"    {label}: DAX unavailable")
         cursor = metric.get("calculation_next_cursor")
         if cursor:
-            line(console, f"Read the next DAX part with --calculation-cursor {cursor}")
+            line(console, f"Continue the comparison with --calculation-cursor {cursor}")
         if metric.get("calculation_more_changes"):
-            line(console, "More changes will appear after you confirm this group.")
+            line(console, "This metric has more comparisons.")
     failing = objects_in(metric, "failing_checks")
     if failing:
         line(console, f"\nFailing checks ({len(failing)})")

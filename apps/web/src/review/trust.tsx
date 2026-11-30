@@ -125,7 +125,7 @@ export function Approve({ metric, me }: { metric: Metric; me: Me }) {
         disabled={
           failing.length > 0 ||
           approving.isPending ||
-          Boolean(metric.calculation_next_cursor)
+          (calculationChanged && !metric.calculation_review_token)
         }
         onClick={() => {
           approving.mutate();

@@ -1130,7 +1130,21 @@ async function promote(
       change.hidesPii,
       reviewToken,
     );
-    if (before.trust_state === to && !confirmed) return before.id;
+    if (confirmed === "partial") {
+      // A batch has been acknowledged. Approval and its event belong to
+      // the final visible group, when every comparison has been reviewed.
+      await recordBookChange(tx, {
+        principal: context.principal,
+        element_kind: "metric",
+        element_id: before.id,
+        action: "review_calculations",
+        before: null,
+        after: null,
+      });
+      return before.id;
+    }
+    if (before.trust_state === to && confirmed === "unchanged")
+      return before.id;
     const set = {
       trust_state: to,
       verified_by: context.principal.id,

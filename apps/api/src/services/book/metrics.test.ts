@@ -1111,7 +1111,8 @@ describe("calculation review", () => {
       });
       const name = await draftOf(tx, sample, SALES, "Orders");
       const reviewer = asPerson(curator, { db: tx });
-      const { id } = await approveMetric(reviewer, name);
+      const previous = await verifyMetric(reviewer, name);
+      const { id } = previous;
       const filings = await tx
         .select({ id: metricVariant.id })
         .from(metricVariant)
@@ -1173,16 +1174,42 @@ describe("calculation review", () => {
           .map((p) => p.calculation_changes[0]?.current_expression)
           .join(""),
       ).toBe(text);
+      const later = await getMetric(reviewer, name, {
+        cursor: last.calculation_next_cursor,
+      });
+      expect(later.calculation_changes).toHaveLength(1);
       const remaining = await approveMetric(
         reviewer,
         name,
         last.calculation_review_token,
       );
+      expect(remaining.trust_state).toBe("agent_verified");
+      expect(remaining.verified_at).toEqual(previous.verified_at);
+      const events = await tx
+        .select({ kind: event.kind })
+        .from(event)
+        .where(eq(event.element_id, id));
+      expect(events.map((row) => row.kind)).not.toContain("metric.approved");
+      const history = await tx
+        .select({ action: bookChange.action })
+        .from(bookChange)
+        .where(eq(bookChange.element_id, id));
+      expect(history.map((row) => row.action)).toContain("review_calculations");
       expect(remaining.calculation_changes).toHaveLength(1);
       expect(remaining.calculation_more_changes).toBeUndefined();
       await expect(
         getMetric(reviewer, name, { cursor: first.calculation_next_cursor }),
       ).rejects.toMatchObject({ kind: "conflict" });
+      const pageTwo = await getMetric(reviewer, name, {
+        cursor: remaining.calculation_next_cursor,
+      });
+      const end = await getMetric(reviewer, name, {
+        cursor: pageTwo.calculation_next_cursor,
+      });
+      expect(
+        (await approveMetric(reviewer, name, end.calculation_review_token))
+          .trust_state,
+      ).toBe("human_verified");
     }));
   it("compares a curated measure and its dependencies to the last review", () =>
     drafted(async (tx, sample) => {

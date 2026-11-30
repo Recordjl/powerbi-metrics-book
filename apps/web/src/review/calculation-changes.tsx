@@ -30,9 +30,7 @@ export function CalculationChanges({ metric }: { metric: Metric }) {
         </p>
       )}
       {metric.calculation_more_changes && (
-        <p className="text-ui text-ink-2">
-          More changes will appear after you confirm this group.
-        </p>
+        <p className="text-ui text-ink-2">This metric has more comparisons.</p>
       )}
       {metric.calculation_changes.length === 0 && (
         <p className="text-ui text-ink-2">
@@ -71,7 +69,9 @@ export function CalculationChanges({ metric }: { metric: Metric }) {
               next.mutate(metric.calculation_next_cursor);
           }}
         >
-          Read next DAX part
+          {metric.calculation_review_token
+            ? "See next comparisons"
+            : "Read next DAX part"}
         </Button>
       )}
       {next.error && (
