@@ -180,14 +180,12 @@ describe("the model a curator's unused-exception audit may read", () => {
       const rule = "metric_base_variant";
       const metricId = await metricIn(tx, name);
       await fileUnder(tx, metricId, id.profit);
-      await tx
-        .insert(metricVariant)
-        .values({
-          metric_id: metricId,
-          measure_id: id.net_sales_ly,
-          period: "previous_year",
-          assigned_by: "curator",
-        });
+      await tx.insert(metricVariant).values({
+        metric_id: metricId,
+        measure_id: id.net_sales_ly,
+        period: "previous_year",
+        assigned_by: "curator",
+      });
       await setConventions({ db: tx }, principals.admin, {
         format: 1,
         exceptions: [{ rule, metric: name, reason: "Reviewed." }],
@@ -228,17 +226,15 @@ describe("the model a curator's unused-exception audit may read", () => {
       await tx
         .insert(termColumn)
         .values({ term_id: added.id, column_id: id.channel });
-      await tx
-        .insert(piiRule)
-        .values({
-          kind: "column",
-          table_name: "Sales",
-          name: "Channel",
-          set_by_kind: "person",
-          set_by_id: principals.admin.id,
-          set_via: "browser",
-          pii: true,
-        });
+      await tx.insert(piiRule).values({
+        kind: "column",
+        table_name: "Sales",
+        name: "Channel",
+        set_by_kind: "person",
+        set_by_id: principals.admin.id,
+        set_via: "browser",
+        pii: true,
+      });
       await setConventions({ db: tx }, principals.admin, {
         format: 1,
         exceptions: [{ rule, term: name, reason: "Reviewed." }],
