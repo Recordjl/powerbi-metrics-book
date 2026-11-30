@@ -9228,6 +9228,10 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
                     },
+                    "has_book_exceptions": {
+                      "description": "On the first page, whether a visible metric or term exception can be checked for continued use",
+                      "type": "boolean"
+                    },
                     "next_cursor": {
                       "type": [
                         "string",

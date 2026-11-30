@@ -5753,6 +5753,8 @@ export interface operations {
               rules: string[];
             }[];
             total: number;
+            /** @description On the first page, whether a visible metric or term exception can be checked for continued use */
+            has_book_exceptions?: boolean;
             next_cursor: string | null;
           };
         };

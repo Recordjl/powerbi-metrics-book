@@ -1200,7 +1200,7 @@ Who may call it: A curator; an admin; a curator outside the data's audience; a c
 
 | Answer | Meaning | Shape |
 | --- | --- | --- |
-| 200 | Visible metrics failing convention checks, including each metric once with its failing rules | an object with items, total, next_cursor |
+| 200 | Visible metrics failing convention checks, including each metric once with its failing rules | an object with items, total, has_book_exceptions, next_cursor |
 
 Fields of the first answer:
 
@@ -1208,6 +1208,7 @@ Fields of the first answer:
 | --- | --- | --- | --- |
 | `items` | a list of an object | yes |   |
 | `total` | a whole number, at least -9007199254740991 and at most 9007199254740991 | yes |   |
+| `has_book_exceptions` | true or false | no | On the first page, whether a visible metric or term exception can be checked for continued use |
 | `next_cursor` | text or null | yes |   |
 
 Other answers: 400 The request is not valid; 401 Sign in first; 403 The caller's role or credential does not allow it.

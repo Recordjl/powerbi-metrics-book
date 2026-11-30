@@ -66,6 +66,7 @@ def book(**me: Json) -> Handler:
                 {
                     "items": [{"name": "orders", "rules": ["metric_name_generated"]}],
                     "total": 8,
+                    "has_book_exceptions": False,
                     "next_cursor": "orders",
                 },
             )
@@ -133,6 +134,7 @@ def test_attention_lists_bounded_work_with_a_way_to_find_every_item(
     assert attention["accepted_answers"]["status"] == "needs_attention"
     assert "--needs-review" in attention["accepted_answers"]["command"]
     assert attention["metric_checks"]["command"] == "pbmb metrics issues"
+    assert "book_exceptions" not in attention
     assert attention["metric_checks"]["count"] == 8
     assert attention["metric_checks"]["examples"] == ["orders"]
     assert attention["drafts"]["command"] == "pbmb metrics list --trust-state draft"
@@ -149,6 +151,70 @@ def test_attention_lists_bounded_work_with_a_way_to_find_every_item(
     assert "Check-in 1" not in short.stdout
     assert "Calculation changes" in short.stdout
     assert "pbmb docs check" in short.stdout
+
+
+def test_only_stale_book_exceptions_still_have_a_followup(serve: Serve) -> None:
+    def otherwise_clear(req: httpx.Request) -> httpx.Response:
+        path = req.url.path.removeprefix("/api/v1/")
+        if path == "drafts/next":
+            return json_response(200, [])
+        if path == "book/summary":
+            return json_response(
+                200,
+                {
+                    "metrics": {"draft": 0, "agent_verified": 0, "human_verified": 0},
+                    "not_filed": 0,
+                },
+            )
+        if path in ("metrics", "book/metric-checks"):
+            return json_response(
+                200,
+                {
+                    "items": [],
+                    "total": 0,
+                    "next_cursor": None,
+                    "has_book_exceptions": True,
+                },
+            )
+        if path == "docs/checks":
+            return json_response(
+                200, {"failing": 0, "items": [], "unused_exceptions": []}
+            )
+        if path == "usage/report":
+            return json_response(200, {"not_covered": {}, "badly_structured": {}})
+        if path == "conventions/exceptions/unused":
+            return json_response(
+                200,
+                {
+                    "unused": [
+                        {
+                            "target": {"metric": "old_orders"},
+                            "rule": "metric_base_variant",
+                            "why": "no_such_target",
+                        },
+                        {
+                            "target": {"term": "Old term"},
+                            "rule": "term_fields.definition",
+                            "why": "no_such_target",
+                        },
+                    ]
+                },
+            )
+        return book(questions=False)(req)
+
+    serve(otherwise_clear)
+    view = run("curate", "--attention-only")
+    assert view.exit_code == 0, view.stderr
+    assert "still need an on-demand check" in view.stdout
+    overview = json.loads(run("curate", "--attention-only", "--json").stdout)
+    attention = {group["key"]: group for group in overview["attention"]}
+    pending = attention["book_exceptions"]
+    assert pending["count"] is None
+    assert pending["status"] == "on_demand"
+    assert attention["unused_exceptions"]["count"] == 0
+    drilldown = run(*pending["command"].split()[1:])
+    assert drilldown.exit_code == 1
+    assert "old_orders" in drilldown.stdout and "Old term" in drilldown.stdout
 
 
 def test_metric_issues_follows_the_suggested_command_through_the_last_page(

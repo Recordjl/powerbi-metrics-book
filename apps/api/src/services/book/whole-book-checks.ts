@@ -40,6 +40,7 @@ import {
 } from "./checks.js";
 import { liveVariants } from "./metrics.js";
 import { requireCurator } from "./changes.js";
+import { visibleExceptions } from "../conventions/service.js";
 import { currentConventions } from "../conventions/store.js";
 
 /*
@@ -173,9 +174,11 @@ export async function metricIssues(
     { allowed, hidesPii },
   );
   const issues = checked.flatMap(({ target, results }) => {
-    const rules = results
-      .filter((result) => !result.passed)
-      .map((result) => result.rule);
+    const rules = [
+      ...new Set(
+        results.filter((result) => !result.passed).map((result) => result.rule),
+      ),
+    ];
     return target.metric !== undefined && rules.length
       ? [{ name: target.metric, rules }]
       : [];
@@ -188,6 +191,19 @@ export async function metricIssues(
   return {
     items,
     total: issues.length,
+    // A full exception audit also checks terms and missing targets. Offer it
+    // only when this curator can see a configured exception on either kind.
+    ...(cursor === undefined && {
+      has_book_exceptions:
+        (
+          await visibleExceptions(
+            context,
+            conventions.exceptions.filter(
+              ({ metric, term }) => metric !== undefined || term !== undefined,
+            ),
+          )
+        ).length > 0,
+    }),
     next_cursor: remaining.length > limit ? (items.at(-1)?.name ?? null) : null,
   };
 }

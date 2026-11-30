@@ -350,6 +350,12 @@ export function curationRoutes(deps: AppDeps): Hono<AppEnv> {
         z.object({ name: z.string(), rules: z.array(z.string()) }),
       ),
       total: z.number().int(),
+      has_book_exceptions: z
+        .boolean()
+        .optional()
+        .describe(
+          "On the first page, whether a visible metric or term exception can be checked for continued use",
+        ),
       next_cursor: z.string().nullable(),
     }),
     { errors: [400, 403] },

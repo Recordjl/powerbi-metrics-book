@@ -168,24 +168,37 @@ def _question_work(client: Client, enabled: bool, *, answered: bool) -> dict[str
     )
 
 
-def _metric_checks(client: Client) -> dict[str, Json]:
+def _metric_checks(client: Client) -> list[dict[str, Json]]:
     title = "Metrics failing convention checks"
     page = _read(client, "/book/metric-checks", {"limit": PREVIEW})
     if page is None:
-        return _entry(
+        group = _entry(
             "metric_checks",
             title,
             "pbmb metrics check --all",
             status="unavailable",
             note="Run the full check on demand.",
         )
-    return _entry(
-        "metric_checks",
-        title,
-        "pbmb metrics issues",
-        _count(page["total"]),
-        examples=[string_field(row, "name") for row in objects_in(page, "items")],
-    )
+    else:
+        group = _entry(
+            "metric_checks",
+            title,
+            "pbmb metrics issues",
+            _count(page["total"]),
+            examples=[string_field(row, "name") for row in objects_in(page, "items")],
+        )
+    groups = [group]
+    if page is None or page.get("has_book_exceptions") is not False:
+        groups.append(
+            _entry(
+                "book_exceptions",
+                "Unused metric and glossary term exceptions",
+                "pbmb metrics check --all",
+                status="on_demand",
+                note="Look for conventions.exception_unused on metric or term targets.",
+            )
+        )
+    return groups
 
 
 def _docs_work(client: Client) -> list[dict[str, Json]]:
@@ -318,7 +331,7 @@ def _facts(client: Client, *, attention_only: bool) -> dict[str, Json]:
     entries = [
         drift,
         _question_work(client, questions, answered=False),
-        _metric_checks(client),
+        *_metric_checks(client),
         *_docs_work(client),
         approvals,
         drafts,
@@ -367,9 +380,12 @@ def _show(facts: dict[str, Json]) -> None:
     work = [group for group in groups if group["status"] == "needs_attention"]
     if not work:
         shown.append("  No open items found in the sources checked.")
+        if any(group["status"] == "on_demand" for group in groups):
+            shown.append("  Metric and term exceptions still need an on-demand check.")
     for group in work:
         _show_entry(shown, group)
     for status, heading in (
+        ("on_demand", "Check on demand"),
         ("unavailable", "Could not check"),
         ("disabled", "Disabled"),
         ("reference", "For reference"),

@@ -26,6 +26,7 @@ import {
 } from "../../db/schema/mirror.js";
 import type { Principal } from "../../principal.js";
 import { TOOLS } from "../../mcp/tools/index.js";
+import { metricIssues } from "../book/whole-book-checks.js";
 import { docsChecks } from "../book/docs.js";
 import {
   applyAsAdmin,
@@ -122,6 +123,30 @@ async function orderDateJoinedOnlyToPii(tx: Db): Promise<void> {
     pii: true,
   });
 }
+
+describe("the curation overview's exception check", () => {
+  it("offers the check for visible metric or term exceptions only", () =>
+    rolledBack(async (tx) => {
+      await fileUnder(tx, await metricIn(tx, hidden.metric), id.profit);
+      await setConventions({ db: tx }, principals.admin, {
+        format: 1,
+        exceptions: [hidden],
+      });
+      expect(
+        (await metricIssues(asPerson(curator, { db: tx }))).has_book_exceptions,
+      ).toBe(false);
+      expect(
+        (await metricIssues(asPerson(admin, { db: tx }))).has_book_exceptions,
+      ).toBe(true);
+      await setConventions({ db: tx }, principals.admin, {
+        format: 1,
+        exceptions: [word],
+      });
+      expect(
+        (await metricIssues(asPerson(curator, { db: tx }))).has_book_exceptions,
+      ).toBe(true);
+    }));
+});
 
 describe("an unused exception on an element", () => {
   it("is judged on the model the curator is shown, so it never tells of a hidden PII column", () =>

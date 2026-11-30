@@ -105,11 +105,20 @@ describe("metricIssues", () => {
   it("counts failing metrics once, pages their rules in key order and uses a bounded number of queries", () =>
     rolledBack(async (tx) => {
       await generatedBook(tx, 600);
+      await tx
+        .update(metric)
+        .set({ primary_dimensions: ["Unknown A", "Unknown B"] });
       const context = asPerson(principals.admin, { db: tx });
       statements.length = 0;
       const first = await metricIssues(context, { limit: 2 });
       expect(statements.length).toBeLessThan(20);
       expect(first.total).toBe(600);
+      expect(first.has_book_exceptions).toBe(false);
+      expect(
+        first.items[0]?.rules.filter(
+          (rule) => rule === "metric_fields.primary_dimensions",
+        ),
+      ).toHaveLength(1);
       expect(first.items.map((item) => item.name)).toEqual([
         "draft_0",
         "draft_1",
