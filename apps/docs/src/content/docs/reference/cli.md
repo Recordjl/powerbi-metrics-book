@@ -2247,7 +2247,7 @@ pbmb usage report [OPTIONS]
 
 | Option | Takes | Default | What |
 | --- | --- | --- | --- |
-| `--since` | str |   | Start as an ISO time or days back, such as 30d. |
+| `--since` | str |   | Start as an ISO time or a relative period, such as 30d or 23h. |
 | `--until` | str |   | End as an ISO time; now if omitted. |
 | `--dataset` | str |   | Dataset name or id. |
 | `--limit` | int |   | Most rows per list, at most 100. |

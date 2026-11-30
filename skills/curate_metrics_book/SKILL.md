@@ -75,7 +75,7 @@ When questions are on, before you change a metric, `pbmb questions list --elemen
 
 ## Improve the book from use
 
-1. Run `pbmb usage report --since 30d --json` (MCP: `get_usage_report`, with `since` as an ISO 8601 timestamp). Check `hidden` and `truncated_lists`; narrow the period or dataset for shortened lists.
+1. When the maintenance overview lists usage gaps, run its usage report command with `--json`. When using MCP, pass the same period's start as an ISO 8601 timestamp to `get_usage_report`. Check `hidden` and `truncated_lists`; narrow the period or dataset for shortened lists.
 2. For each not-covered group, propose a metric draft through the curation API, or a term. Use the questions that asked for it as evidence.
 3. For each badly structured item, propose the fix: an alias for a search that missed an existing metric, `when_to_use` or `not_the_same_as` for an unclear pair, or a metric for a measure queried by hand.
 4. When questions are on, for a measure or column with no description, propose a Power BI description in a comment thread for the model's owner (`pbmb questions comment measure <id> --body "..."`, or `column` for a column; MCP: `post_thread` with kind `comment`).

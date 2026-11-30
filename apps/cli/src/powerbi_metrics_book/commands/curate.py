@@ -70,7 +70,7 @@ def _read(client: Client, path: str, query: Query) -> dict[str, Json] | None:
         # A deployment may withhold one source or run an older API.
         # A lost login still needs the normal sign-in error.
         if (
-            error.status in (403, 404)
+            error.status in (403, 404, 429)
             or error.status >= 500
             or (error.status == 400 and "calculation_changed" in query)
         ):
@@ -187,10 +187,28 @@ def _docs_work(client: Client) -> list[dict[str, Json]]:
     ]
 
 
-def _usage_work(client: Client, capture: bool) -> dict[str, Json]:
-    title = "Usage gaps in the last 30 days"
-    command = "pbmb usage report --since 30d"
-    since = (datetime.now(UTC) - timedelta(days=30)).isoformat()
+def _usage_work(client: Client, me: dict[str, Json]) -> dict[str, Json]:
+    retention = dig(me, "usage.retention_days")
+    if type(retention) is not int or retention < 1:
+        return _entry(
+            "usage",
+            "Usage gaps",
+            "pbmb whoami",
+            status="unavailable",
+            note="The deployment did not report its usage retention period.",
+        )
+    # The API evaluates its rolling cutoff after the CLI constructs the request.
+    hours = min(30 * 24, retention * 24 - 1)
+    days, remainder = divmod(hours, 24)
+    units = []
+    if days:
+        units.append(f"{days} day" if days == 1 else f"{days} days")
+    if remainder:
+        units.append(f"{remainder} hours")
+    title = "Usage gaps in the last " + " and ".join(units)
+    period = f"{hours}h" if remainder else f"{days}d"
+    command = f"pbmb usage report --since {period}"
+    since = (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
     page = _read(client, "/usage/report", {"since": since, "limit": 1})
     if page is None:
         return _entry("usage", title, command, status="unavailable")
@@ -201,7 +219,7 @@ def _usage_work(client: Client, capture: bool) -> dict[str, Json]:
         if objects_of(rows, name)
     ]
     note = "Counts types of findings in the report." if signals else ""
-    if not capture:
+    if dig(me, "usage.capture") is False:
         note += " Search and request capture is off. Query history is still checked."
     return _entry(
         "usage", title, command, len(signals), examples=signals, note=note.strip()
@@ -266,7 +284,7 @@ def _facts(client: Client, *, attention_only: bool) -> dict[str, Json]:
             {"not_filed": "true"},
             _count(summary["not_filed"]),
         ),
-        _usage_work(client, dig(me, "usage.capture") is True),
+        _usage_work(client, me),
         _question_work(client, questions, answered=True),
         _entry(
             "metric_checks",

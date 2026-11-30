@@ -2,6 +2,7 @@
 
 import json
 import re
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -142,7 +143,9 @@ def test_optional_sources_distinguish_unavailable_and_disabled(serve: Serve) -> 
             pytest.fail("Disabled questions must not be read")
         if req.url.path == "/api/v1/docs/checks":
             return api_error(403, "refused", "You cannot read these checks.")
-        return book(questions=False, usage={"capture": False})(req)
+        return book(questions=False, usage={"capture": False, "retention_days": 180})(
+            req
+        )
 
     serve(restricted)
     result = run("curate", "--attention-only", "--json")
@@ -152,6 +155,49 @@ def test_optional_sources_distinguish_unavailable_and_disabled(serve: Serve) -> 
     assert groups["documentation"]["status"] == "unavailable"
     assert groups["documentation"]["count"] is None
     assert "capture is off" in groups["usage"]["note"]
+
+
+@pytest.mark.parametrize(
+    ("retention", "period", "window", "hours"),
+    [
+        (1, "23h", "23 hours", 23),
+        (7, "167h", "6 days and 23 hours", 167),
+        (30, "719h", "29 days and 23 hours", 719),
+        (31, "30d", "30 days", 720),
+    ],
+)
+def test_usage_and_its_drilldown_stay_inside_retention(
+    serve: Serve, retention: int, period: str, window: str, hours: int
+) -> None:
+    seen = serve(book(usage={"capture": True, "retention_days": retention}))
+    start = datetime.now(UTC) - timedelta(hours=hours)
+    result = run("curate", "--attention-only", "--json")
+    assert result.exit_code == 0, result.stderr
+    row = next(x for x in json.loads(result.stdout)["attention"] if x["key"] == "usage")
+    assert row["title"] == f"Usage gaps in the last {window}"
+    assert row["command"] == f"pbmb usage report --since {period}"
+    result = run(*row["command"].split()[1:], "--json")
+    assert result.exit_code == 0, result.stderr
+    end = datetime.now(UTC) - timedelta(hours=hours)
+    requests = [req for req in seen if req.url.path == "/api/v1/usage/report"]
+    assert len(requests) == 2
+    for req in requests:
+        assert start <= datetime.fromisoformat(req.url.params["since"]) <= end
+
+
+def test_rate_limited_optional_report_leaves_other_work_visible(serve: Serve) -> None:
+    def limited(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/api/v1/usage/report":
+            return api_error(429, "rate_limited", "Try again later.")
+        return book()(req)
+
+    serve(limited)
+    result = run("curate", "--attention-only", "--json")
+    assert result.exit_code == 0, result.stderr
+    groups = {row["key"]: row for row in json.loads(result.stdout)["attention"]}
+    assert groups["usage"]["status"] == "unavailable"
+    assert groups["usage"]["count"] is None
+    assert groups["documentation"]["count"] == 5
 
 
 def test_empty_drafting_queue_still_shows_touched_drafts_and_other_work(

@@ -22,11 +22,11 @@ For a maintenance pass, run:
 pbmb curate --attention-only
 ```
 
-The overview groups the work you can see. Each active group gives examples and a command for the full list. A metric can appear in more than one group, for instance when it has changed DAX and still needs a category.
+The overview groups the work you can see. Each active group gives you a follow-up command and shows examples where available. A metric can appear in more than one group, for instance when it has changed DAX and still needs a category.
 
 - **Calculation changes and approvals.** Compare the reviewed and current DAX. Check whether the definition still describes the measure before confirming it.
 - **Drafts, filing and documentation.** Find metrics without a category, missing required fields on model elements, and unused documentation exceptions. Run `pbmb metrics check --all` for a full check of metric conventions.
-- **Questions and usage gaps.** Find open questions and see what people struggled to find or use in the last 30 days. Accepted answers appear as reference material. Read one when it could clarify a definition.
+- **Questions and usage gaps.** Find open questions and see what people struggled to find or use during the period shown, up to 30 days. The usage report limits the rows in each list. If a list is marked truncated, narrow the period or filter by dataset. Accepted answers appear as reference material. Read one when it could clarify a definition.
 
 Rerun the overview after a batch. A source the command could not check is listed separately.
 
