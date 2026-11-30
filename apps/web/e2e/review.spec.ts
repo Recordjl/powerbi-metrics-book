@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import type { APIRequestContext, BrowserContext } from "@playwright/test";
+import type { BrowserContext } from "@playwright/test";
 import { contextAs, devStackUrl, expect, PEOPLE, test } from "./fixtures.ts";
 
 /*
@@ -14,8 +14,6 @@ const CATEGORY = "review_e2e";
 const SALES = "Sales";
 const MARKETING = "Marketing";
 const SAMPLE_METRIC = "orders";
-/** The draft check:ui screenshots (scripts/check-ui.ts), which no test takes. */
-const LEFT_ALONE = "net_sales";
 
 type Send = (method: string, path: string, body?: object) => Promise<unknown>;
 
@@ -65,115 +63,102 @@ async function describe(
   });
 }
 
-type Draft = { name: string; datasets: { name: string }[] };
+type ReviewMetric = {
+  name: string;
+  original: string;
+  publish: (expression: string) => Promise<void>;
+};
 
-/** Claims an existing draft without moving variants from a seeded metric. */
-async function claimDraft(
-  request: APIRequestContext,
-  send: Send,
-  name: string,
-  datasets: string[],
-): Promise<void> {
-  const drafts = (await send(
-    "GET",
-    `/drafts/next?limit=50&dataset=${encodeURIComponent(SALES)}`,
-  )) as Draft[];
-  const wanted = drafts.filter(
-    (draft) =>
-      draft.name !== LEFT_ALONE &&
-      datasets.every((dataset) =>
-        draft.datasets.some((held) => held.name === dataset),
-      ),
-  );
-  for (const draft of wanted) {
-    const renamed = await request.patch(`/api/v1/metrics/${draft.name}`, {
-      headers: { origin: devStackUrl() },
-      data: { name },
-    });
-    if (renamed.ok()) return;
-  }
-  throw new Error(`No draft in ${datasets.join(" and ")} is left to take.`);
-}
-
-/** A curator's metric from its own draft, verified: the checks pass. */
-async function verifiedMetric(
-  context: BrowserContext,
-  datasets = [SALES],
-): Promise<string> {
-  const suffix = randomBytes(4).toString("hex");
-  const name = `number_of_review_checks_${suffix}`;
-  const send = apiOf(context);
-  await claimDraft(context.request, send, name, datasets);
-  await describe(context, name, suffix, "How many checks a review ran.");
-  await send("POST", `/metrics/${name}/verify`);
-  return name;
-}
+/** Each approval test receives its own scanned Sales measure, even in a fully filed book. */
+const reviewTest = test.extend<{ reviewMetric: ReviewMetric }>({
+  reviewMetric: [
+    async ({ browser, page }, use) => {
+      const admin = await contextAs(browser, "admin");
+      try {
+        const adminSend = apiOf(admin);
+        const send = apiOf(page.context());
+        const suffix = randomBytes(4).toString("hex");
+        const name = `number_of_review_checks_${suffix}`;
+        const path = `/metrics/${name}`;
+        const source = (await adminSend(
+          "GET",
+          `/metrics/${SAMPLE_METRIC}`,
+        )) as {
+          base_variants: { dataset: { id: string; name: string } }[];
+        };
+        const dataset = source.base_variants.find(
+          (v) => v.dataset.name === SALES,
+        )?.dataset;
+        if (!dataset)
+          throw new Error("The Orders metric needs its Sales variant.");
+        const original = `COUNTROWS('Sales lines') + ${String(parseInt(suffix, 16))}`;
+        const mock = new URL(devStackUrl());
+        mock.port = String(Number(mock.port) + 1);
+        mock.pathname = `/_mock/datasets/${dataset.id}/review-fixtures/${suffix}`;
+        const publish = async (expression: string | null) => {
+          const edit = await admin.request.put(mock.toString(), {
+            data: { expression },
+          });
+          expect(edit.status()).toBe(204);
+          await expect
+            .poll(
+              async () => {
+                const job = (await adminSend("POST", "/admin/sync", {
+                  kind: "full",
+                })) as { queued: boolean };
+                return job.queued;
+              },
+              { timeout: 120_000, intervals: [1000, 2000] },
+            )
+            .toBe(true);
+        };
+        try {
+          await publish(original);
+          const draft = `/metrics/review_fixture_${suffix}`;
+          await expect
+            .poll(
+              async () => (await page.request.get(`/api/v1${draft}`)).status(),
+              { timeout: 180_000, intervals: [1000, 2000] },
+            )
+            .toBe(200);
+          await send("PATCH", draft, { name });
+          await send("PATCH", path, {
+            tier: "diagnostic",
+            importance: "medium",
+            direction: "neither",
+            use_for: "Count completed review checks.",
+            dont_use_for: "Deciding whether a check passed.",
+            decisions: "Decide whether more checks are needed.",
+            owner_team: "Operations",
+          });
+          await describe(
+            page.context(),
+            name,
+            suffix,
+            "How many checks a review ran.",
+          );
+          await use({ name, original, publish });
+        } finally {
+          await publish(null);
+        }
+      } finally {
+        await admin.close();
+      }
+    },
+    { timeout: 600_000 },
+  ],
+});
 
 test.describe("a calculation review", () => {
   test.use({ signedInAs: "admin" });
 
-  test("reconfirms a mapping after a scan finds changed DAX @tenant", async ({
-    page,
-  }) => {
-    test.setTimeout(600_000);
-    const send = apiOf(page.context());
-    const suffix = randomBytes(4).toString("hex");
-    const name = `number_of_review_checks_${suffix}`;
-    const path = `/metrics/${name}`;
-    const source = (await send("GET", `/metrics/${SAMPLE_METRIC}`)) as {
-      base_variants: { dataset: { id: string; name: string } }[];
-    };
-    const dataset = source.base_variants.find(
-      (v) => v.dataset.name === SALES,
-    )?.dataset;
-    if (!dataset) throw new Error("The Orders metric needs its Sales variant.");
-    const original = `COUNTROWS('Sales lines') + ${String(parseInt(suffix, 16))}`;
-    const changed = `(${original}) + 7`;
-    const mock = new URL(devStackUrl());
-    mock.port = String(Number(mock.port) + 1);
-    mock.pathname = `/_mock/datasets/${dataset.id}/review-fixtures/${suffix}`;
-    const publish = async (expression: string | null) => {
-      const edit = await page.request.put(mock.toString(), {
-        data: { expression },
-      });
-      expect(edit.status()).toBe(204);
-      await expect
-        .poll(
-          async () => {
-            const job = (await send("POST", "/admin/sync", {
-              kind: "full",
-            })) as { queued: boolean };
-            return job.queued;
-          },
-          { timeout: 120_000, intervals: [1000, 2000] },
-        )
-        .toBe(true);
-    };
-    try {
-      await publish(original);
-      const draft = `/metrics/review_fixture_${suffix}`;
-      await expect
-        .poll(
-          async () => (await page.request.get(`/api/v1${draft}`)).status(),
-          { timeout: 180_000, intervals: [1000, 2000] },
-        )
-        .toBe(200);
-      await send("PATCH", draft, { name });
-      await send("PATCH", path, {
-        tier: "diagnostic",
-        importance: "medium",
-        direction: "neither",
-        use_for: "Count completed review checks.",
-        dont_use_for: "Deciding whether a check passed.",
-        decisions: "Decide whether more checks are needed.",
-        owner_team: "Operations",
-      });
-      await describe(
-        page.context(),
-        name,
-        suffix,
-        "How many checks a review ran.",
-      );
+  reviewTest(
+    "reconfirms a mapping after a scan finds changed DAX @tenant",
+    async ({ page, reviewMetric: { name, original, publish } }) => {
+      test.setTimeout(600_000);
+      const send = apiOf(page.context());
+      const path = `/metrics/${name}`;
+      const changed = `(${original}) + 7`;
       const approved = (await send("POST", `${path}/approve`)) as {
         base_variants: { id: string; measure: { name: string } }[];
       };
@@ -219,10 +204,8 @@ test.describe("a calculation review", () => {
           expect.objectContaining({ id: base.id }),
         ]),
       });
-    } finally {
-      await publish(null);
-    }
-  });
+    },
+  );
 });
 
 test.describe("as the curator", () => {
@@ -236,56 +219,62 @@ test.describe("as the curator", () => {
     await expect(page).toHaveURL(/\/catalog\/metrics\/net_sales$/);
   });
 
-  test("the sample curator approves a metric whose checks pass and the page shows human_verified with their name @once", async ({
-    page,
-  }) => {
-    const name = await verifiedMetric(page.context());
-    await page.goto(`/catalog/metrics/${name}`);
-    const main = page.getByRole("main");
-    await expect(
-      main.getByText("agent_verified", { exact: true }),
-    ).toBeVisible();
-    await expect(
-      main.getByText("Agents will treat this metric as checked by a person."),
-    ).toBeVisible();
-    await expect(main.getByRole("article").first()).toBeVisible();
-    const metric = (await apiOf(page.context())("GET", `/metrics/${name}`)) as {
-      base_variants: {
-        measure_reference: string;
-        dataset: { name: string };
-      }[];
-    };
-    for (const { dataset, measure_reference } of metric.base_variants) {
-      const variant = main.getByRole("article", {
-        name: `Variant ${measure_reference} in ${dataset.name}`,
-        exact: true,
-      });
-      await expect(variant).toHaveCount(1);
+  reviewTest(
+    "the sample curator approves a metric whose checks pass and the page shows human_verified with their name @tenant",
+    async ({ page, reviewMetric: { name } }) => {
+      await apiOf(page.context())("POST", `/metrics/${name}/verify`);
+      await page.goto(`/catalog/metrics/${name}`);
+      const main = page.getByRole("main");
       await expect(
-        variant.getByRole("link", { name: dataset.name, exact: true }),
+        main.getByText("agent_verified", { exact: true }),
       ).toBeVisible();
-    }
-    // A variant's DAX shows without a click; the Analyst may read Sales measures' DAX.
-    await expect(
-      main.getByRole("button", { name: "Copy DAX" }).first(),
-    ).toBeVisible();
+      await expect(
+        main.getByText("Agents will treat this metric as checked by a person."),
+      ).toBeVisible();
+      await main.getByRole("article").first().scrollIntoViewIfNeeded();
+      const metric = (await apiOf(page.context())(
+        "GET",
+        `/metrics/${name}`,
+      )) as {
+        base_variants: {
+          measure_reference: string;
+          dataset: { name: string };
+        }[];
+      };
+      for (const { dataset, measure_reference } of metric.base_variants) {
+        const variant = main.getByRole("article", {
+          name: `Variant ${measure_reference} in ${dataset.name}`,
+          exact: true,
+        });
+        await expect(variant).toHaveCount(1);
+        await expect(
+          variant.getByRole("link", { name: dataset.name, exact: true }),
+        ).toBeVisible();
+      }
+      // A variant's DAX shows without a click; the Analyst may read Sales measures' DAX.
+      await expect(
+        main.getByRole("button", { name: "Copy DAX" }).first(),
+      ).toBeVisible();
 
-    await main.getByRole("button", { name: "Approve" }).click();
+      await main.getByRole("button", { name: "Approve" }).click();
 
-    await expect(
-      main.getByText("human_verified", { exact: true }),
-    ).toBeVisible();
-    // Their name as Microsoft gave it, or their email when it gave none.
-    const me = (await (await page.request.get("/api/v1/me")).json()) as {
-      name: string | null;
-      email: string;
-    };
-    expect(me.email).toBe(PEOPLE.curator);
-    await expect(
-      main.locator("header").getByText(me.name ?? me.email),
-    ).toBeVisible();
-    await expect(main.getByRole("button", { name: "Approve" })).toHaveCount(0);
-  });
+      await expect(
+        main.getByText("human_verified", { exact: true }),
+      ).toBeVisible();
+      // Their name as Microsoft gave it, or their email when it gave none.
+      const me = (await (await page.request.get("/api/v1/me")).json()) as {
+        name: string | null;
+        email: string;
+      };
+      expect(me.email).toBe(PEOPLE.curator);
+      await expect(
+        main.locator("header").getByText(me.name ?? me.email),
+      ).toBeVisible();
+      await expect(main.getByRole("button", { name: "Approve" })).toHaveCount(
+        0,
+      );
+    },
+  );
 
   test("the same measure in Sales and Marketing keeps its dataset label @once", async ({
     page,
@@ -397,9 +386,13 @@ test.describe("as the viewer", () => {
     if (datasetId === undefined)
       throw new Error("The Sales Orders metric has no visible variant.");
     await page.goto(`/catalog/metrics/${name}`);
-    await page
+    const variant = page.getByRole("article", {
+      name: "Variant [Orders] in Sales",
+      exact: true,
+    });
+    await variant.scrollIntoViewIfNeeded();
+    await variant
       .getByRole("link", { name: "Show Sales lines in the diagram" })
-      .first()
       .click();
 
     await expect(page).toHaveURL(
