@@ -96,6 +96,7 @@ const Report = z
             key: z.string(),
             label: z.string(),
             trust_state: z.enum(TRUST_STATES),
+            calculation_changed: z.boolean(),
           }),
         }),
       ),

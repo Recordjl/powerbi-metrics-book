@@ -90,6 +90,27 @@ const cases = [
 ] as const;
 
 describe("connector anchors", () => {
+  it("warns about changed calculations beside trust without putting DAX in discovery results", () => {
+    for (const project of [
+      anchors.metricAnchor,
+      anchors.metricDetail,
+      anchors.searchAnchor,
+    ]) {
+      const input = {
+        ...row,
+        path: [],
+        calculation_changed: true,
+        calculation_changes: [{ reviewed_expression: "old" }],
+      };
+      const answer = project(input);
+      expect(answer).toMatchObject({
+        trust_state: "human_verified",
+        calculation_changed: true,
+      });
+      expect(answer).not.toHaveProperty("calculation_changes");
+    }
+  });
+
   it.each(cases)("%s keeps only its fields in order", (key, fields) => {
     const input =
       key === "searchAnchor"

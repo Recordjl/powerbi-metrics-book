@@ -1,3 +1,7 @@
+import {
+  initializeCalculationReviews,
+  refreshCalculationReviews,
+} from "../book/calculation-review.js";
 import { randomUUID } from "node:crypto";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import {
@@ -267,7 +271,9 @@ async function storeDataset(
   // A schema Power BI could not read, or did not send, is kept as it was.
   if (dataset.tables === undefined || schemaError(dataset) !== null)
     return new Set();
+  await initializeCalculationReviews(tx, dataset.id);
   const changed = await storeSchemas(tx, [dataset], now, counts);
+  if (changed.size > 0) await refreshCalculationReviews(tx, dataset.id);
   if (changed.size > 0)
     await tx
       .update(powerbiDataset)

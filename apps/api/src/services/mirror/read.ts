@@ -1,3 +1,4 @@
+import { calculationChanged } from "../book/calculation-review.js";
 import {
   and,
   asc,
@@ -1133,6 +1134,7 @@ export async function getColumnDetail(
     );
   // A column the caller may not read answers as a missing one does.
   if (found === undefined) throw new ServiceError("not_found", NO_SUCH_COLUMN);
+  const allowed = await context.access.describableDatasets(context.principal);
   const [definitions, relationships, candidates] = await Promise.all([
     db
       .select({ id: term.id, name: term.name, definition: term.definition })
@@ -1178,6 +1180,12 @@ export async function getColumnDetail(
           name: metric.name,
           label: metric.label,
           trust_state: metric.trust_state,
+          calculation_changed: calculationChanged(
+            db,
+            metric.id,
+            allowed,
+            hides,
+          ),
         },
       })
       .from(powerbiMeasure)

@@ -12,6 +12,8 @@ import {
 import type { Db } from "../../context.js";
 import { user } from "../../db/schema/auth.js";
 import { bookChange, metric, metricVariant } from "../../db/schema/book.js";
+import { powerbiMeasure } from "../../db/schema/mirror.js";
+import { refreshCalculationReviews } from "./calculation-review.js";
 import { event } from "../../db/schema/events.js";
 import type { Principal } from "../../principal.js";
 import { setConventionsAsAdmin } from "../conventions/service.js";
@@ -1033,5 +1035,71 @@ describe("trust", () => {
           /metric_fields\.not_the_same_as/,
         );
       }
+    }));
+});
+
+describe("calculation review", () => {
+  it("compares a curated measure and its dependencies to the last review", () =>
+    drafted(async (tx, sample) => {
+      const name = await draftOf(tx, sample, SALES, "Orders");
+      const context = asPerson(curator, { db: tx });
+      await setConventionsAsAdmin(asPerson(reaching({}, "admin"), { db: tx }), {
+        trust: {
+          agent_verify_requires: ["metric_base_variant"],
+          human_verify_from: "browser",
+        },
+      });
+      const root = sample.measureId({ dataset: SALES, measure: "Orders" });
+      const dependency = sample.measureId({
+        dataset: SALES,
+        measure: "Net sales",
+      });
+      await setRole(tx, "worker_rw");
+      await tx
+        .update(powerbiMeasure)
+        .set({ expression: "[Net sales] * 2" })
+        .where(eq(powerbiMeasure.id, root));
+      await setRole(tx, "api_rw");
+      const approved = await approveMetric(context, name);
+      await setRole(tx, "worker_rw");
+      const [was] = await tx
+        .select({ expression: powerbiMeasure.expression })
+        .from(powerbiMeasure)
+        .where(eq(powerbiMeasure.id, dependency));
+      const scan = async (expression: string) => {
+        await setRole(tx, "worker_rw");
+        await tx
+          .update(powerbiMeasure)
+          .set({ expression })
+          .where(eq(powerbiMeasure.id, dependency));
+        await refreshCalculationReviews(tx, datasetId(SALES));
+        await setRole(tx, "api_rw");
+      };
+      await scan(`   ${was?.expression ?? ""}  `);
+      expect((await getMetric(context, name)).calculation_changed).toBe(false);
+      await scan("123");
+      const changed = await getMetric(context, name);
+      expect(changed.trust_state).toBe("human_verified");
+      expect(changed.calculation_changes).toContainEqual(
+        expect.objectContaining({
+          dataset_name: SALES,
+          measure_name: "Net sales",
+          reviewed_expression: was?.expression,
+          current_expression: "123",
+        }),
+      );
+      await scan("456");
+      await setRole(tx, "api_rw");
+      await expect(
+        approveMetric(context, name, changed.calculation_review_token),
+      ).rejects.toMatchObject({ kind: "conflict" });
+      const latest = await getMetric(context, name);
+      const confirmed = await approveMetric(
+        context,
+        name,
+        latest.calculation_review_token,
+      );
+      expect(confirmed.id).toBe(approved.id);
+      expect(confirmed.calculation_changed).toBe(false);
     }));
 });

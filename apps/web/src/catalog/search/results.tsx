@@ -44,7 +44,10 @@ export function ResultBody({ hit, query }: { hit: SearchHit; query: string }) {
         <span className="flex gap-2 text-meta text-ink-3">
           {hit.trust_state && (
             <span className="shrink-0 sm:hidden">
-              <Trust state={hit.trust_state} />
+              <Trust
+                state={hit.trust_state}
+                calculationChanged={hit.calculation_changed}
+              />
             </span>
           )}
           <span className="truncate">
@@ -57,7 +60,10 @@ export function ResultBody({ hit, query }: { hit: SearchHit; query: string }) {
       </span>
       {hit.trust_state && (
         <span className="hidden shrink-0 sm:block">
-          <Trust state={hit.trust_state} />
+          <Trust
+            state={hit.trust_state}
+            calculationChanged={hit.calculation_changed}
+          />
         </span>
       )}
     </>
@@ -250,7 +256,12 @@ export function Results({
               <span className="rounded bg-raised px-2 text-meta text-ink-2">
                 {KIND_NAME[best.kind]}
               </span>
-              {best.trust_state && <Trust state={best.trust_state} />}
+              {best.trust_state && (
+                <Trust
+                  state={best.trust_state}
+                  calculationChanged={best.calculation_changed}
+                />
+              )}
             </span>
           </div>
           <p className="line-clamp-2 text-ui text-ink-2">

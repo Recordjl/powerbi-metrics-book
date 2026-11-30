@@ -150,6 +150,14 @@ const ruledMeasures = sql`
   inner join ${powerbiTable} as ${ruledTable} on ${ruledTable.id} = ${ruledMeasure.table_id}
     and ${foldSql(ruledTable.name)} = rule.table_key`;
 
+/** Classifies a historical measure by the same rules as its live mirror row. */
+export function piiMeasureNamed(
+  table: SQL | AnyColumn,
+  name: SQL | AnyColumn,
+): SQL<boolean> {
+  return sql<boolean>`coalesce((${ruleNamed("measure", table, name)}), false)`;
+}
+
 /** True when a measure rule marks the measure. A table rule never covers a measure. */
 export function piiMeasure(measure: typeof powerbiMeasure): SQL<boolean> {
   // Nested: a select from one table strips the table from columns at the top of its fields.

@@ -286,6 +286,36 @@ export const metricVariant = pgTable(
   ],
 );
 
+/** One measure in the reviewed dependency tree of a filed variant. A null name
+ * means that side did not include the measure. A present measure may have no DAX. */
+export const metricCalculation = pgTable(
+  "metric_calculation",
+  {
+    metric_id: uuid("metric_id")
+      .notNull()
+      .references(() => metric.id, { onDelete: "cascade" }),
+    variant_id: uuid("variant_id")
+      .notNull()
+      .references(() => metricVariant.id, { onDelete: "cascade" }),
+    source_id: uuid("source_id")
+      .notNull()
+      .references(() => powerbiMeasure.id, { onDelete: "cascade" }),
+    reviewed_name: text("reviewed_name"),
+    reviewed_table: text("reviewed_table"),
+    reviewed_expression: text("reviewed_expression"),
+    current_name: text("current_name"),
+    current_table: text("current_table"),
+    current_expression: text("current_expression"),
+    changed: boolean("changed").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.variant_id, t.source_id] }),
+    index("metric_calculation_changed_idx")
+      .on(t.metric_id)
+      .where(sql`${t.changed}`),
+  ],
+);
+
 /** values is null for a concept term and for a dimension term that is not categorical. */
 export const term = pgTable(
   "term",
@@ -405,6 +435,7 @@ declareGrants({
   category: curatedByApi,
   metric: both,
   metric_variant: both,
+  metric_calculation: both,
   metric_edge: { api_rw: ALL, worker_rw: [], audit_writer: [] },
   metric_link: { api_rw: ALL, worker_rw: [], audit_writer: [] },
   metric_follow: {

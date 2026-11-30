@@ -24,6 +24,7 @@ function keep(
     let value = row[field];
     if (
       [
+        "calculation_changed",
         "is_hidden",
         "removed",
         "pii",
@@ -113,7 +114,7 @@ function shift(value: unknown): Row {
 export const metricAnchor = (row: Row): Row =>
   keep(
     parents(row),
-    "id name label summary unit category trust_state dataset_count aliases",
+    "id name label summary unit category trust_state calculation_changed dataset_count aliases",
     { summary: 240 },
   );
 export const variantAnchor = (row: Row, input: Input = {}): Row =>
@@ -178,7 +179,7 @@ export function searchAnchor(row: Row): Row {
       metric: row.kind === "variant" ? named(row.metric) : undefined,
       aliases: row.kind === "metric" ? row.aliases : undefined,
     },
-    "kind id name label summary dataset trust_state match category table display_folder metric aliases",
+    "kind id name label summary dataset trust_state calculation_changed match category table display_folder metric aliases",
     { summary: 240 },
   );
 }
@@ -245,7 +246,7 @@ export const metricDetail = (row: Row): Row =>
         keep({ shift: shift(other.shift), count: other.count }, "shift count"),
       ),
     },
-    "id name label trust_state base_variants other_variants failing_checks definition formula aliases tier importance importance_why direction use_for dont_use_for caveats decisions actions primary_dimensions owner_team building_block owner_person who_may_see moves_with edges when_to_use not_the_same_as grain_and_filters unit category owner verified_by_name verified_at dismissed_at dismissed_reason custom terms open_questions accepted_answers",
+    "id name label trust_state calculation_changed base_variants other_variants failing_checks definition formula aliases tier importance importance_why direction use_for dont_use_for caveats decisions actions primary_dimensions owner_team building_block owner_person who_may_see moves_with edges when_to_use not_the_same_as grain_and_filters unit category owner verified_by_name verified_at dismissed_at dismissed_reason custom terms open_questions accepted_answers",
     {},
     ["base_variants"],
   );

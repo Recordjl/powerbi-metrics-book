@@ -154,6 +154,21 @@ export function controlRoutes(state: MockState, outbox: Outbox): Hono {
     return c.body(null, 204);
   });
 
+  app.patch("/datasets/:id/measure-expression", async (c) => {
+    const body = await readJsonObject(c);
+    if (typeof body?.name !== "string" || typeof body.expression !== "string")
+      return refuse(c, 400, "A measure name and expression are required.");
+    const dataset = state.tenant.datasets.find(
+      (entry) => entry.id === c.req.param("id"),
+    );
+    const measure = dataset?.tables
+      .flatMap((table) => table.measures)
+      .find((entry) => entry.name === body.name);
+    if (!measure) return refuse(c, 404, "No such measure in the dataset.");
+    measure.expression = body.expression;
+    return c.body(null, 204);
+  });
+
   app.post("/reset", (c) => {
     state.reset();
     return c.body(null, 204);

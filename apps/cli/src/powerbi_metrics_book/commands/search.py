@@ -9,6 +9,7 @@ from powerbi_metrics_book.answers import (
     objects_in,
     one_line,
     query_of,
+    show_calculation_status,
 )
 from powerbi_metrics_book.calls import show_object
 from powerbi_metrics_book.client import Json
@@ -19,7 +20,8 @@ COLUMNS = ["kind", "id", "name", "dataset.name", "trust_state", "match", "summar
 
 
 def _render(console: Console, answer: dict[str, Json]) -> None:
-    print_table(console, objects_in(answer, "items"), COLUMNS)
+    rows = [show_calculation_status(item) for item in objects_in(answer, "items")]
+    print_table(console, rows, COLUMNS)
     note = answer.get("note")
     if isinstance(note, str):
         line(console, one_line(note))

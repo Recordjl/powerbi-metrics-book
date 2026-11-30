@@ -120,6 +120,7 @@ const metricQuery = {
   name_contains: text.optional(),
   category: text.optional(),
   not_filed: flag.optional(),
+  calculation_changed: flag.optional(),
   unit: text.optional(),
   ...paging,
 };
@@ -205,6 +206,7 @@ const MetricItem = z.object({
   unit: z.string().nullable(),
   category: Category.nullable(),
   trust_state: z.enum(TRUST_STATES),
+  calculation_changed: z.boolean(),
   origin: z.enum(ORIGINS),
   custom,
   dismissed: z.boolean(),
@@ -373,6 +375,7 @@ const ColumnDetail = z.object({
           name: z.string(),
           label: z.string(),
           trust_state: z.enum(TRUST_STATES),
+          calculation_changed: z.boolean(),
         })
         .nullable(),
     }),
@@ -406,6 +409,7 @@ const SearchAnswer = z.object({
       summary_truncated: z.literal(true).optional(),
       dataset: Ref.nullable(),
       trust_state: z.enum(TRUST_STATES).nullable(),
+      calculation_changed: z.boolean(),
       score: z.number(),
       match: z.enum(["exact", "words", "meaning"]),
       aliases: z.array(z.string()).optional(),

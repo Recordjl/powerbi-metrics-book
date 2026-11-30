@@ -1,3 +1,9 @@
+import {
+  confirmCalculations,
+  startCalculationReview,
+  calculationChanged,
+  calculationReview,
+} from "./calculation-review.js";
 import { metricVisibility } from "./visibility.js";
 import { documentationError } from "./documentation-errors.js";
 import { relationsForMetric } from "./relations.js";
@@ -543,6 +549,14 @@ export async function settle(
     return;
   }
   if (!changed && isDeepStrictEqual(current, before)) return;
+  if (before.touched_at === null || changed) {
+    await startCalculationReview(
+      tx,
+      before.id,
+      change.allowed,
+      change.hidesPii,
+    );
+  }
   const set = {
     touched_at: current.touched_at ?? now,
     updated_at: now,
@@ -1085,6 +1099,7 @@ async function promote(
   context: ServiceContext,
   reference: string,
   to: "agent_verified" | "human_verified",
+  reviewToken?: string,
 ): Promise<string> {
   const action = to === "agent_verified" ? "verify" : "approve";
   const visibility = await changeVisibility(context);
@@ -1107,7 +1122,15 @@ async function promote(
       );
     }
     const rank = (state: TrustState) => TRUST_STATES.indexOf(state);
-    if (rank(before.trust_state) >= rank(to)) return before.id;
+    if (rank(before.trust_state) > rank(to)) return before.id;
+    const confirmed = await confirmCalculations(
+      tx,
+      before.id,
+      change.allowed,
+      change.hidesPii,
+      reviewToken,
+    );
+    if (before.trust_state === to && !confirmed) return before.id;
     const set = {
       trust_state: to,
       verified_by: context.principal.id,
@@ -1122,11 +1145,15 @@ async function promote(
 }
 
 /** agent_verified, when every check trust.agent_verify_requires names passes. */
-export async function verifyMetric(context: ServiceContext, reference: string) {
+export async function verifyMetric(
+  context: ServiceContext,
+  reference: string,
+  reviewToken?: string,
+) {
   await context.access.require(context.principal, BOOK, "verify");
   return getMetric(
     context,
-    await promote(context, reference, "agent_verified"),
+    await promote(context, reference, "agent_verified", reviewToken),
   );
 }
 
@@ -1134,11 +1161,12 @@ export async function verifyMetric(context: ServiceContext, reference: string) {
 export async function approveMetric(
   context: ServiceContext,
   reference: string,
+  reviewToken?: string,
 ) {
   await context.access.require(context.principal, BOOK, "approve");
   return getMetric(
     context,
-    await promote(context, reference, "human_verified"),
+    await promote(context, reference, "human_verified", reviewToken),
   );
 }
 
@@ -1271,7 +1299,11 @@ export async function getMetric(context: ServiceContext, reference: string) {
     custom_axes: metricVariant.custom_axes,
   };
   const others = await db
-    .select({ shift, count: count() })
+    .select({
+      shift,
+      count: count(),
+      datasets: sql<string[]>`array_agg(distinct ${powerbiDataset.name})`,
+    })
     .from(metricVariant)
     .innerJoin(powerbiMeasure, toMeasure)
     .innerJoin(powerbiDataset, toDataset)
@@ -1300,9 +1332,12 @@ export async function getMetric(context: ServiceContext, reference: string) {
     kind: "metric",
     id: row.id,
   });
+  const review = await calculationReview(db, row.id, allowed, hides);
   return {
     kind: "metric" as const,
     ...row,
+    ...review,
+    calculation_changed: review.calculation_changes.length > 0,
     formula:
       bases
         .filter((base) => base.explanation)
@@ -1314,14 +1349,10 @@ export async function getMetric(context: ServiceContext, reference: string) {
     owner_person: await ownerOf(context, row),
     who_may_see: metricVisibility(
       await context.settings.get("access.metadata_visibility"),
-      (
-        await db
-          .selectDistinct({ name: powerbiDataset.name })
-          .from(metricVariant)
-          .innerJoin(powerbiMeasure, toMeasure)
-          .innerJoin(powerbiDataset, toDataset)
-          .where(seen)
-      ).map((dataset) => dataset.name),
+      [
+        ...bases.map((base) => base.dataset.name),
+        ...others.flatMap((other) => other.datasets),
+      ],
     ),
     ...(await relationsForMetric(context, row.id, allowed, hides, conventions)),
     verified_by_name: await verifierName(db, row),
@@ -1350,7 +1381,7 @@ export async function getMetric(context: ServiceContext, reference: string) {
       // `other` is a measure the sync read as time-shifted without proof of how.
       period: base.period,
     })),
-    other_variants: others,
+    other_variants: others.map(({ shift, count }) => ({ shift, count })),
     terms: terms.map((linked) => ref("term", linked.id, linked.name)),
     ...questions,
   };
@@ -1362,6 +1393,7 @@ type MetricFilters = {
   include_children?: boolean;
   /** Only metrics in no category. */
   not_filed?: boolean;
+  calculation_changed?: boolean;
   trust_states?: TrustState[];
   unit?: string;
   origin?: (typeof ORIGINS)[number];
@@ -1465,7 +1497,11 @@ export async function listMetrics(
   const category =
     filters.category === undefined ? undefined : tree.get(filters.category);
   const limit = sizeOf(filters.limit);
+  const changed = calculationChanged(db, metric.id, allowed, hides);
   const matching = [
+    filters.calculation_changed === undefined
+      ? undefined
+      : eq(changed, filters.calculation_changed),
     visibleMetric(db, allowed, hides),
     filters.dismissed === true ? undefined : isNull(metric.dismissed_at),
     category === undefined
@@ -1513,6 +1549,7 @@ export async function listMetrics(
       unit: metric.unit,
       category_id: metric.category_id,
       trust_state: metric.trust_state,
+      calculation_changed: changed,
       origin: metric.origin,
       dismissed_at: metric.dismissed_at,
       custom: metric.custom,

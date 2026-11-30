@@ -109,6 +109,99 @@ async function verifiedMetric(
   return name;
 }
 
+test.describe("a calculation review", () => {
+  test.use({ signedInAs: "admin" });
+
+  test("reconfirms a mapping after a scan finds changed DAX @tenant", async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    const send = apiOf(page.context());
+    const name = await verifiedMetric(page.context());
+    const path = `/metrics/${name}`;
+    await send("POST", `${path}/approve`);
+    const metric = (await send("GET", path)) as {
+      base_variants: {
+        id: string;
+        dataset: { id: string };
+        measure: { name: string };
+      }[];
+    };
+    const base = metric.base_variants[0];
+    if (!base) throw new Error("The verified metric needs a base measure.");
+    const variant = (await send("GET", `/variants/${base.id}`)) as {
+      expression: string;
+    };
+    const original = variant.expression;
+    expect(original).toEqual(expect.any(String));
+    const changed = `(${original}) + 7`;
+    const mock = new URL(devStackUrl());
+    mock.port = String(Number(mock.port) + 1);
+    mock.pathname = `/_mock/datasets/${base.dataset.id}/measure-expression`;
+    const publish = async (expression: string) => {
+      const edit = await page.request.patch(mock.toString(), {
+        data: { name: base.measure.name, expression },
+      });
+      expect(edit.status()).toBe(204);
+      await send("POST", "/admin/sync", { kind: "full" });
+      await expect
+        .poll(
+          async () => {
+            const current = (await send("GET", `/variants/${base.id}`)) as {
+              expression: string;
+            };
+            return current.expression;
+          },
+          { timeout: 60_000 },
+        )
+        .toBe(expression);
+    };
+    try {
+      await publish(changed);
+      await expect
+        .poll(async () => (await send("GET", path)) as object, {
+          timeout: 30_000,
+        })
+        .toMatchObject({
+          calculation_changed: true,
+          trust_state: "human_verified",
+        });
+      await page.goto("/catalog");
+      await page
+        .getByRole("link", { name: "Calculation changes", exact: true })
+        .click();
+      const queueEntry = page
+        .getByRole("main")
+        .locator(`a[href="/catalog/metrics/${name}"]`);
+      await expect(queueEntry).toContainText(
+        "Calculation changed since review",
+      );
+      await queueEntry.click();
+      const changes = page.getByRole("region", { name: "Calculation changes" });
+      const comparison = changes
+        .locator("details")
+        .filter({
+          has: page.locator("summary", { hasText: base.measure.name }),
+        })
+        .first();
+      if ((await comparison.getAttribute("open")) === null)
+        await comparison.locator("summary").click();
+      await expect(comparison.locator("code")).toHaveText([original, changed]);
+      await page.getByRole("button", { name: "Confirm review" }).click();
+      await expect(changes).toHaveCount(0);
+      expect(await send("GET", path)).toMatchObject({
+        calculation_changed: false,
+        trust_state: "human_verified",
+        base_variants: expect.arrayContaining([
+          expect.objectContaining({ id: base.id }),
+        ]),
+      });
+    } finally {
+      await publish(original);
+    }
+  });
+});
+
 test.describe("as the curator", () => {
   test.use({ signedInAs: "curator" });
 

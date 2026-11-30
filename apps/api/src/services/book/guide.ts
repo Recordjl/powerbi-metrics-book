@@ -150,6 +150,8 @@ export function metricMarkdown(row: Metric, level = 2): string {
     "",
     escape(row.definition),
   ];
+  if (row.calculation_changed)
+    lines.push("", "Calculation changed since review.");
   for (const [key, label] of DOCUMENTATION_FIELDS) {
     const raw = row[key];
     const value = Array.isArray(raw) ? raw.join(", ") : raw;

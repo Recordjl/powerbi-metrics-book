@@ -72,9 +72,16 @@ def line(console: Console, text: str) -> None:
     console.print(Text(plain(text)))
 
 
-def render_page(columns: list[str]) -> Callable[[Console, dict[str, Json]], None]:
+def render_page(
+    columns: list[str],
+    *,
+    row: Callable[[dict[str, Json]], dict[str, Json]] | None = None,
+) -> Callable[[Console, dict[str, Json]], None]:
     def render(console: Console, page: dict[str, Json]) -> None:
-        print_table(console, objects_in(page, "items"), columns)
+        items = objects_in(page, "items")
+        print_table(
+            console, items if row is None else [row(item) for item in items], columns
+        )
         cursor = page.get("next_cursor")
         if isinstance(cursor, str):
             console.print(Text(plain(f"More: repeat with --cursor {cursor}")))

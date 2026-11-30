@@ -19,6 +19,7 @@ import {
 import type { Db } from "../../context.js";
 import {
   metric,
+  metricCalculation,
   metricVariant,
   term,
   termColumn,
@@ -103,6 +104,61 @@ async function filed(tx: Db) {
     .returning({ id: metricVariant.id });
   return { metricId, base: base?.id ?? "", shifted: shifted?.id ?? "" };
 }
+
+describe("calculation review visibility", () => {
+  it("keeps a dependency's former PII name and its DAX out of a partial review", () =>
+    rolledBack(async (tx) => {
+      const { metricId, shifted } = await filed(tx);
+      const context = asPerson(curator, { db: tx });
+      const full = asPerson(withRole(curator), { db: tx });
+      const hidden = {
+        metric_id: metricId,
+        variant_id: shifted,
+        source_id: id.net_sales,
+        reviewed_table: "Sales",
+        reviewed_name: "Net sales",
+        reviewed_expression: "987654",
+        current_table: "Sales",
+        current_name: "Renamed source",
+        current_expression: "123456",
+        changed: true,
+      };
+      await tx.insert(metricCalculation).values([
+        hidden,
+        {
+          ...hidden,
+          source_id: id.net_sales_ly,
+          reviewed_name: "Net sales LY",
+          current_name: "Net sales LY",
+          reviewed_expression: "1",
+          current_expression: "2",
+        },
+      ]);
+      await tx
+        .update(metric)
+        .set({ trust_state: "agent_verified" })
+        .where(eq(metric.id, metricId));
+      await setConventions({ db: tx }, principals.admin, {
+        trust: { agent_verify_requires: [], human_verify_from: "browser" },
+      });
+      const visible = await getMetric(context, metricId);
+      expect(visible.calculation_changes).toHaveLength(1);
+      expect(JSON.stringify(visible)).not.toContain("987654");
+      const acknowledged = await verifyMetric(
+        context,
+        metricId,
+        visible.calculation_review_token,
+      );
+      expect(acknowledged.calculation_changed).toBe(false);
+      const retained = await getMetric(full, metricId);
+      expect(retained.calculation_changes).toEqual([
+        expect.objectContaining({
+          reviewed_expression: "987654",
+          current_expression: "123456",
+        }),
+      ]);
+    }));
+});
 
 describe("concept terms on backing columns", () => {
   const conflict = (column: string, term: string = "Contact dimension") => ({

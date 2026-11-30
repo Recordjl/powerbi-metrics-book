@@ -24,7 +24,10 @@ export const bookSummaryQuery = queryOptions({
   queryKey: ["catalog", "summary"],
   queryFn: () => read(api.GET("/api/v1/book/summary")),
 });
-export type MetricFilter = { category: string } | { not_filed: "true" };
+export type MetricFilter =
+  | { category: string }
+  | { not_filed: "true" }
+  | { calculation_changed: "true" };
 export const metricPagesQuery = (filter: MetricFilter) =>
   infiniteQueryOptions({
     queryKey: ["catalog", "metrics", filter],

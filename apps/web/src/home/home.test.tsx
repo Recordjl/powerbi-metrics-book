@@ -541,6 +541,7 @@ const hit = (name: string): SearchHit => ({
   summary: "Money from sales",
   dataset: null,
   trust_state: null,
+  calculation_changed: false,
   score: 1,
   match: "meaning",
   path: [],

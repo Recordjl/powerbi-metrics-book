@@ -284,7 +284,12 @@ describe("usageReport", () => {
     const { badly_structured } = await usageReport(curator, { since });
     expect(badly_structured.used_unverified_metrics).toEqual([
       {
-        metric: { key: "net_sales", label: "net_sales", trust_state: "draft" },
+        metric: {
+          key: "net_sales",
+          label: "net_sales",
+          trust_state: "draft",
+          calculation_changed: false,
+        },
         count: 1,
         people: 1,
         last_at: iso(55),

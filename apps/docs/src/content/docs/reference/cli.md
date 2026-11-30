@@ -1368,6 +1368,7 @@ pbmb metrics list [OPTIONS]
 | `--workspace` | str |   | Only metrics with a variant in this workspace. |
 | `--app` | str |   | Only metrics in this Power BI app's datasets. |
 | `--custom` | str |   | Only metrics whose custom field matches, key=value. |
+| `--calculation-changed`, `--no-calculation-changed` |   |   | Only metrics with calculations changed since review. |
 | `--limit` | int |   | At most this many. |
 | `--cursor` | str |   | The cursor the last page ended with. |
 
@@ -1538,12 +1539,16 @@ on fails; the sentence says which. A person approves it for
 human_verified: `pbmb metrics request-review`.
 
 ```bash
-pbmb metrics verify NAME
+pbmb metrics verify [OPTIONS] NAME
 ```
 
 | Argument | Required | What |
 | --- | --- | --- |
 | `name` | yes |   |
+
+| Option | Takes | Default | What |
+| --- | --- | --- | --- |
+| `--calculation-review-token` | str |   | The token from metrics show --json after reviewing the changed DAX. |
 
 ## `pbmb people`
 

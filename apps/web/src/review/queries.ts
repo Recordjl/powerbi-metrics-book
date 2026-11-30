@@ -92,7 +92,14 @@ export const questionsQuery = (metricId: string) =>
     ...ONCE,
   });
 
-export const approve = (name: string) =>
+export const approve = (name: string, token?: string) =>
   read(
-    api.POST("/api/v1/metrics/{name}/approve", { params: { path: { name } } }),
+    api.POST("/api/v1/metrics/{name}/approve", {
+      params: {
+        path: { name },
+        ...(token === undefined
+          ? {}
+          : { query: { calculation_review_token: token } }),
+      },
+    }),
   );

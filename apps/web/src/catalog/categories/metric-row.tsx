@@ -37,7 +37,10 @@ export function MetricRow({ metric }: { metric: MetricListItem }) {
           <span className="font-medium">{metric.label}</span>
           <small className="block text-meta text-ink-2">{metric.summary}</small>
           <span className="block md:hidden">
-            <Trust state={metric.trust_state} />
+            <Trust
+              state={metric.trust_state}
+              calculationChanged={metric.calculation_changed}
+            />
           </span>
         </span>
       </span>
@@ -46,7 +49,10 @@ export function MetricRow({ metric }: { metric: MetricListItem }) {
       </span>
       <span className={`${WIDE} text-meta`}>{metric.dataset_count}</span>
       <span className={WIDE}>
-        <Trust state={metric.trust_state} />
+        <Trust
+          state={metric.trust_state}
+          calculationChanged={metric.calculation_changed}
+        />
       </span>
     </Link>
   );

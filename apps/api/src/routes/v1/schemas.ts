@@ -168,6 +168,17 @@ export const Metric = z
     category: Category.nullable(),
     owner: z.string().nullable(),
     trust_state: z.enum(TRUST_STATES),
+    calculation_changed: z.boolean(),
+    calculation_changes: z.array(
+      z.object({
+        dataset_id: z.string(),
+        dataset_name: z.string(),
+        measure_name: z.string(),
+        reviewed_expression: z.string().nullable(),
+        current_expression: z.string().nullable(),
+      }),
+    ),
+    calculation_review_token: z.string(),
     verified_by: z.string().nullable(),
     verified_by_name: z
       .string()
@@ -228,6 +239,8 @@ export const Metric = z
   })
   .meta({ id: "Metric" });
 export const MetricDocument = Metric.omit({
+  calculation_changes: true,
+  calculation_review_token: true,
   base_variants: true,
   other_variants: true,
   failing_checks: true,
@@ -289,6 +302,7 @@ export const Term = z
         summary: z.string(),
         summary_truncated: z.literal(true).optional(),
         trust_state: z.enum(TRUST_STATES),
+        calculation_changed: z.boolean(),
       }),
     ),
   })

@@ -47,6 +47,7 @@ export function checkInAnswer(page: CheckInPage) {
               name: metric.name,
               tier: metric.tier,
               direction: metric.direction,
+              calculation_changed: metric.calculation_changed,
               documentation_json: chunk.text,
               documentation_revision: documentationRevision(json),
               documentation_next_offset: chunk.next_offset,
@@ -75,6 +76,7 @@ export function checkInAnswer(page: CheckInPage) {
       const smaller = documentationChunk(json, 0, 6_000);
       return {
         id: metric.id,
+        calculation_changed: metric.calculation_changed,
         page: `/catalog/metrics/${encodeURIComponent(metric.id)}`,
         documentation_json: smaller.text,
         documentation_next_offset: smaller.next_offset,

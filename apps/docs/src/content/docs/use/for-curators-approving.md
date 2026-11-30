@@ -45,9 +45,23 @@ Who may approve is a policy decision on `book:approve`. By default curators and 
 | An agent changes it with a token, and a check fails | `draft` |
 | Someone changes it through a browser session (the web app's API session) | stays `human_verified` |
 
-So `human_verified` means a person approved the metric and nothing has changed it through a token since. Anyone can see the trust state, who set it and when, in `get_metric` and in search. The metric's history keeps the before and after of every change.
+`human_verified` records a person's approval. Check the calculation change flag alongside the trust state before relying on that approval. The metric's history records who approved it and when.
 
 When a metric drops from `human_verified`, ask for a review again. The `metric.approved` event in the [change feed](/docs/make-it-yours/change-feed/) tells you when someone approves.
+
+## Review a changed calculation
+
+Open **Calculation changes** from the Metrics page, or list affected metrics from the CLI:
+
+```bash
+pbmb metrics list --calculation-changed
+```
+
+When sync finds that a variant's DAX or a measure it references changed since the last review, the catalog shows **Calculation changed since review**. Whitespace edits are ignored. The metric keeps its existing variants while you review them. The API and MCP include the `calculation_changed` flag alongside the metric's trust state.
+
+Open the metric and read **Calculation changes**. Each entry names the measure and its Power BI model and shows the DAX from the last review alongside the current DAX when your model access allows it. If the calculations still match the definition, select **Confirm review**. If the change alters what a variant measures, fix its filing or definition and review the metric again.
+
+When upgrading an existing book, the first successful scan uses the most recently mirrored DAX as the starting point for curated mappings. Earlier changes are outside that comparison.
 
 ## Check
 

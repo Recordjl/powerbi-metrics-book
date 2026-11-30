@@ -1,6 +1,9 @@
 import { createRoute, redirect } from "@tanstack/react-router";
 import { meQuery } from "../../api/me";
-import { MetricsHome } from "../../catalog/categories/home";
+import {
+  CalculationChangesView,
+  MetricsHome,
+} from "../../catalog/categories/home";
 import { rootRoute } from "../root";
 export const catalogRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -17,10 +20,18 @@ export const catalogRoute = createRoute({
 export const catalogIndexRoute = createRoute({
   getParentRoute: () => catalogRoute,
   path: "/",
-  validateSearch: (search: Record<string, unknown>): { view?: "not-filed" } =>
-    search.view === "not-filed" ? { view: "not-filed" } : {},
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { view?: "not-filed" | "calculation-changes" } =>
+    search.view === "not-filed" || search.view === "calculation-changes"
+      ? { view: search.view }
+      : {},
   component: function Home() {
     const { view } = catalogIndexRoute.useSearch();
-    return <MetricsHome notFiledOnly={view === "not-filed"} />;
+    return view === "calculation-changes" ? (
+      <CalculationChangesView />
+    ) : (
+      <MetricsHome notFiledOnly={view === "not-filed"} />
+    );
   },
 });

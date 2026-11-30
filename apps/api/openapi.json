@@ -835,6 +835,9 @@
               "human_verified"
             ]
           },
+          "calculation_changed": {
+            "type": "boolean"
+          },
           "verified_by": {
             "type": [
               "string",
@@ -938,6 +941,7 @@
           "category",
           "owner",
           "trust_state",
+          "calculation_changed",
           "verified_by",
           "verified_at",
           "origin",
@@ -1402,6 +1406,49 @@
               "human_verified"
             ]
           },
+          "calculation_changed": {
+            "type": "boolean"
+          },
+          "calculation_changes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "dataset_id": {
+                  "type": "string"
+                },
+                "dataset_name": {
+                  "type": "string"
+                },
+                "measure_name": {
+                  "type": "string"
+                },
+                "reviewed_expression": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "current_expression": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "dataset_id",
+                "dataset_name",
+                "measure_name",
+                "reviewed_expression",
+                "current_expression"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "calculation_review_token": {
+            "type": "string"
+          },
           "verified_by": {
             "type": [
               "string",
@@ -1672,6 +1719,9 @@
           "category",
           "owner",
           "trust_state",
+          "calculation_changed",
+          "calculation_changes",
+          "calculation_review_token",
           "verified_by",
           "verified_by_name",
           "verified_at",
@@ -2490,6 +2540,9 @@
                     "agent_verified",
                     "human_verified"
                   ]
+                },
+                "calculation_changed": {
+                  "type": "boolean"
                 }
               },
               "required": [
@@ -2498,7 +2551,8 @@
                 "name",
                 "label",
                 "summary",
-                "trust_state"
+                "trust_state",
+                "calculation_changed"
               ],
               "additionalProperties": false
             }
@@ -4076,12 +4130,16 @@
                             "agent_verified",
                             "human_verified"
                           ]
+                        },
+                        "calculation_changed": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
                         "key",
                         "label",
-                        "trust_state"
+                        "trust_state",
+                        "calculation_changed"
                       ],
                       "additionalProperties": false
                     }
@@ -7751,6 +7809,9 @@
                                 "human_verified"
                               ]
                             },
+                            "calculation_changed": {
+                              "type": "boolean"
+                            },
                             "similarity": {
                               "type": "number"
                             }
@@ -7761,6 +7822,7 @@
                             "name",
                             "label",
                             "trust_state",
+                            "calculation_changed",
                             "similarity"
                           ],
                           "additionalProperties": false
@@ -8209,6 +8271,9 @@
                               "human_verified"
                             ]
                           },
+                          "calculation_changed": {
+                            "type": "boolean"
+                          },
                           "origin": {
                             "type": "string",
                             "enum": [
@@ -8239,6 +8304,7 @@
                           "unit",
                           "category",
                           "trust_state",
+                          "calculation_changed",
                           "origin",
                           "custom",
                           "dismissed"
@@ -8356,6 +8422,14 @@
           },
           {
             "name": "not_filed",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "calculation_changed",
             "in": "query",
             "required": false,
             "schema": {
@@ -8961,9 +9035,28 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "It conflicts with the book as it is.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "parameters": [
+          {
+            "in": "query",
+            "name": "calculation_review_token",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          },
           {
             "in": "path",
             "name": "name",
@@ -11527,9 +11620,28 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "It conflicts with the book as it is.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "parameters": [
+          {
+            "in": "query",
+            "name": "calculation_review_token",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          },
           {
             "in": "path",
             "name": "name",
@@ -17702,6 +17814,9 @@
                               }
                             ]
                           },
+                          "calculation_changed": {
+                            "type": "boolean"
+                          },
                           "score": {
                             "type": "number"
                           },
@@ -17795,6 +17910,7 @@
                           "summary",
                           "dataset",
                           "trust_state",
+                          "calculation_changed",
                           "score",
                           "match",
                           "path",
@@ -20214,12 +20330,16 @@
                                       "agent_verified",
                                       "human_verified"
                                     ]
+                                  },
+                                  "calculation_changed": {
+                                    "type": "boolean"
                                   }
                                 },
                                 "required": [
                                   "name",
                                   "label",
-                                  "trust_state"
+                                  "trust_state",
+                                  "calculation_changed"
                                 ],
                                 "additionalProperties": false
                               },

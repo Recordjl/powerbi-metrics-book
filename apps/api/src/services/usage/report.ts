@@ -1,3 +1,4 @@
+import { calculationChanged } from "../book/calculation-review.js";
 import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import type { ServiceContext } from "../../context.js";
@@ -99,7 +100,12 @@ export type UsageReport = {
       requests: number;
     }[];
     used_unverified_metrics: (Count & {
-      metric: { key: string; label: string; trust_state: TrustState };
+      metric: {
+        key: string;
+        label: string;
+        trust_state: TrustState;
+        calculation_changed: boolean;
+      };
     })[];
     failed_queries: {
       dataset: DatasetRef;
@@ -425,7 +431,7 @@ export async function usageReport(
       used_unverified_metrics: await list(
         "used_unverified_metrics",
         sql`select json_build_object('key', ${metric.name}, 'label', ${metric.label},
-              'trust_state', ${metric.trust_state}) as metric, ${counted(queryLog)}
+              'trust_state', ${metric.trust_state}, 'calculation_changed', ${calculationChanged(db, metric.id, allowed, hidesPii)}) as metric, ${counted(queryLog)}
           from ${queryLog} cross join unnest(${queryLog.metric_ids}) as used(metric_id)
           join ${metric} on ${metric.id} = used.metric_id
           where ${onDataset} and ${metric.trust_state} in ('draft', 'agent_verified')

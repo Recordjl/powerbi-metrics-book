@@ -5,6 +5,7 @@ import type { AppEnv } from "../../app.js";
 import type { AppDeps } from "../../context.js";
 import { approveMetric } from "../../services/book/metrics.js";
 import {
+  calculationReviewQuery,
   credential,
   documented,
   refuse,
@@ -21,17 +22,22 @@ import { Metric } from "./schemas.js";
 export function reviewRoutes(deps: AppDeps): Hono<AppEnv> {
   const routes = new Hono<AppEnv>();
   const approve = documented("Approve a metric (human_verified)", Metric, {
-    errors: [400, 404],
+    errors: [400, 404, 409],
   });
   routes.post(
     "/metrics/:name/approve",
     approve.doc,
     credential,
+    validator("query", calculationReviewQuery, refuse),
     validator("param", z.object({ name: text }), refuse),
     async (c) =>
       approve.answer(
         c,
-        await approveMetric(serviceContext(deps)(c), c.req.valid("param").name),
+        await approveMetric(
+          serviceContext(deps)(c),
+          c.req.valid("param").name,
+          c.req.valid("query").calculation_review_token,
+        ),
       ),
   );
   return routes;

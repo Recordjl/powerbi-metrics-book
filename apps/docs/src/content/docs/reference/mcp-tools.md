@@ -13,7 +13,7 @@ The connector is at `/api/mcp` and takes an OAuth access token issued for it. It
 
 A client reads these instructions once, when it connects. The last paragraph shown here is the start of the conventions' guide in force, here the default preset's.
 
-> This connector is the company's metrics book over its Power BI: the workspaces, datasets and measures you may see, and the metrics, terms and categories filed on top of them. The sync and curators draft metrics, so a book may be mostly drafts. trust_state draft means not verified, and an edit through a token returns a metric to draft. agent_verified was set through a token, by an agent or a person; only human_verified was approved by a person in a browser. whoami counts the metrics in each state. The connector reads, searches and queries, and never changes a definition. Its thread tools post, reply, upvote and accept on your own question, and none changes a metric, term or category.
+> This connector is the company's metrics book over its Power BI: the workspaces, datasets and measures you may see, and the metrics, terms and categories filed on top of them. The sync and curators draft metrics, so a book may be mostly drafts. trust_state draft means not verified, and an edit through a token returns a metric to draft. agent_verified was set through a token, by an agent or a person; only human_verified was approved by a person in a browser. When calculation_changed is true, a calculation has changed since review. Treat its equivalence as pending curator review. whoami counts the metrics in each state. The connector reads, searches and queries, and never changes a definition. Its thread tools post, reply, upvote and accept on your own question, and none changes a metric, term or category.
 >
 > Search the book before you write DAX: a metric's variant usually holds the measure to use. Queries run with your own Power BI rights, and a result stays on the server: read its preview, then page with read_query_result or take a CSV link, rather than pulling every row into your context. When usage.capture is on, your searches and the requests you record are kept for the number of days in usage.retention_days, and you and the company's curators can read them; whoami gives the current values.
 >
@@ -67,6 +67,7 @@ Who may call it: Any signed-in person, through an MCP client.
 | `dataset` | text | no | Only items with something in this dataset (name or id). |
 | `trust_states` | a list of one of "draft", "agent_verified", "human_verified" | no | Only items in one of these trust states. human_verified is the only one a person has approved. |
 | `custom` | an object | no | Custom fields to match, each as text, for example {"owner_team": "finance"}. get_conventions lists the fields. |
+| `calculation_changed` | true or false | no | Filter by whether a visible calculation has changed since review. |
 | `name_contains` | text | no | Only metrics whose name, label or aliases contain this text, ignoring case. |
 | `category` | text | no | Only metrics in this category, by its path. |
 | `unit` | text | no | Only metrics with this unit. |

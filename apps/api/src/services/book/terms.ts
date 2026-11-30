@@ -1,3 +1,4 @@
+import { calculationChanged } from "./calculation-review.js";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -594,6 +595,7 @@ export async function getTerm(context: ServiceContext, reference: string) {
       label: metric.label,
       definition: metric.definition,
       trust_state: metric.trust_state,
+      calculation_changed: calculationChanged(db, metric.id, allowed, hides),
     })
     .from(termMetric)
     .innerJoin(metric, eq(metric.id, termMetric.metric_id))
@@ -634,6 +636,7 @@ export async function getTerm(context: ServiceContext, reference: string) {
         summary: summary.text,
         ...(summary.truncated && { summary_truncated: true as const }),
         trust_state: related.trust_state,
+        calculation_changed: related.calculation_changed,
       };
     }),
     ...questions,
