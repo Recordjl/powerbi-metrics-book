@@ -314,6 +314,20 @@ def test_list_sends_the_filters_and_says_how_to_read_on(serve: Serve) -> None:
     assert json.loads(run("metrics", "list", "--json").stdout) == page
 
 
+def test_find_metrics_without_a_category(serve: Serve) -> None:
+    seen = serve(
+        routes(
+            {
+                ("GET", "/metrics"): json_response(
+                    200, {"items": [], "next_cursor": None}
+                )
+            }
+        )
+    )
+    assert run("metrics", "list", "--not-filed").exit_code == 0
+    assert dict(seen[0].url.params) == {"not_filed": "true"}
+
+
 def test_create_sends_the_name_and_only_the_fields_given(serve: Serve) -> None:
     seen = serve(routes({("POST", "/metrics"): json_response(201, a_metric())}))
 

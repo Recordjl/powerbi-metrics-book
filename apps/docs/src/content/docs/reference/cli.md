@@ -836,8 +836,9 @@ pbmb conventions validate FILE
 
 ## `pbmb curate`
 
-Print what an agent needs to start curating: who it runs as, the counts
-and the brief. Tell your agent: run `pbmb curate` and follow what it prints.
+Find calculation changes, open questions, documentation gaps, approvals
+and drafts, with the next command for each. Tell your agent: run
+`pbmb curate` and follow what it prints.
 
 It only reads, and it changes nothing in the book. It needs a person's own
 `pbmb login` with the curator role, and says what to do when either is
@@ -845,8 +846,12 @@ missing. The brief is the curate_metrics_book skill, so an agent without
 the skill installed reads the same words. --json holds it under `brief`.
 
 ```bash
-pbmb curate
+pbmb curate [OPTIONS]
 ```
+
+| Option | Takes | Default | What |
+| --- | --- | --- | --- |
+| `--attention-only`, `--no-attention-only` |   |   | Show the maintenance overview without the curation brief. |
 
 ## `pbmb datasets`
 
@@ -1368,6 +1373,7 @@ pbmb metrics list [OPTIONS]
 | `--workspace` | str |   | Only metrics with a variant in this workspace. |
 | `--app` | str |   | Only metrics in this Power BI app's datasets. |
 | `--custom` | str |   | Only metrics whose custom field matches, key=value. |
+| `--not-filed`, `--no-not-filed` |   |   | Only metrics with no category. |
 | `--calculation-changed`, `--no-calculation-changed` |   |   | Only metrics with calculations changed since review. |
 | `--limit` | int |   | At most this many. |
 | `--cursor` | str |   | The cursor the last page ended with. |
@@ -1705,6 +1711,9 @@ pbmb questions list [OPTIONS]
 
 | Option | Takes | Default | What |
 | --- | --- | --- | --- |
+| `--kind` | str |   | Only questions or comments: question or comment. |
+| `--cursor` | str |   | The cursor at the end of the last page. |
+| `--limit` | int |   | Threads per page, up to 100. |
 | `--mine` |   |   | Only your own. |
 | `--status` | str |   | open, answered or archived. |
 | `--element` | str |   | Only about this element, written kind:id, such as metric:7c9e6679-7425-40de-944b-e07fc1f90ae7. |

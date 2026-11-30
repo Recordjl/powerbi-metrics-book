@@ -319,6 +319,9 @@ def list_metrics(
         list[str] | None,
         typer.Option(help="Only metrics whose custom field matches, key=value."),
     ] = None,
+    not_filed: Annotated[
+        bool, typer.Option(help="Only metrics with no category.")
+    ] = False,
     calculation_changed: Annotated[
         bool, typer.Option(help="Only metrics with calculations changed since review.")
     ] = False,
@@ -338,6 +341,7 @@ def list_metrics(
             category=category,
             trust_states=",".join(trust_state) if trust_state else None,
             calculation_changed="true" if calculation_changed else None,
+            not_filed="true" if not_filed else None,
             unit=unit,
             dataset=dataset,
             workspace=workspace,

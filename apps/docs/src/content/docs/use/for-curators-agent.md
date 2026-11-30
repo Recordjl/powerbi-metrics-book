@@ -5,7 +5,7 @@ sidebar:
   order: 4.5
 ---
 
-Tell your agent to run `pbmb curate`, and it curates the book in batches. It does the digging and the writing. You answer what only the business knows, at four set points. You need the curator role and a finished sync.
+Run `pbmb curate` to see what needs attention in the book. You can follow up on one item yourself or ask an agent to work through the list with you. You need the curator role and a finished sync.
 
 ## What to run
 
@@ -16,13 +16,27 @@ uv tool install powerbi-metrics-book
 pbmb login --url https://metrics.example.com
 ```
 
-Open Claude Code, Codex or Cursor in any folder and tell it:
+For a maintenance pass, run:
+
+```bash
+pbmb curate --attention-only
+```
+
+The overview groups the work you can see. Each active group gives examples and a command for the full list. A metric can appear in more than one group, for instance when it has changed DAX and still needs a category.
+
+- **Calculation changes and approvals.** Compare the reviewed and current DAX. Check whether the definition still describes the measure before confirming it.
+- **Drafts, filing and documentation.** Find metrics without a category, missing required fields on model elements, and unused documentation exceptions. Run `pbmb metrics check --all` for a full check of metric conventions.
+- **Questions and usage gaps.** Find open questions and see what people struggled to find or use in the last 30 days. Accepted answers appear as reference material. Read one when it could clarify a definition.
+
+Rerun the overview after a batch. A source the command could not check is listed separately.
+
+For an agent-led curation session, open Claude Code, Codex or Cursor in any folder and tell it:
 
 ```text
 Run `pbmb curate` and follow what it prints.
 ```
 
-`pbmb curate` changes nothing. It checks your login and your role, counts the metrics in each trust state, and prints the brief the agent follows. The brief is the `curate_metrics_book` skill, so the agent needs nothing else installed.
+`pbmb curate` changes nothing. It checks your login and your role, shows the work visible to you, then prints the brief the agent follows. The brief is the `curate_metrics_book` skill, so the agent needs nothing else installed.
 
 If you are signed out or your role is too low, the command says so and the agent asks you to fix it. Never paste a token or a key into the chat.
 
@@ -65,8 +79,8 @@ Each step, with examples, is in [structuring drafts](/docs/use/for-curators-draf
 ## Check
 
 ```bash
-pbmb curate
-pbmb metrics list --trust-state agent_verified
+pbmb curate --attention-only
+pbmb curate --attention-only --json
 ```
 
-`pbmb curate` prints your login, the counts and the brief. After a batch, the second command lists the metrics waiting for a person's approval.
+The first command shows the current work in your terminal. The second returns the same findings as JSON for an agent or script.

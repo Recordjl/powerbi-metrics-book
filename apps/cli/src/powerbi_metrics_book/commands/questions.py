@@ -5,10 +5,10 @@ from rich.console import Console
 from rich.text import Text
 
 from powerbi_metrics_book.answers import objects_in, query_of
-from powerbi_metrics_book.calls import show_list, show_object
+from powerbi_metrics_book.calls import show_object
 from powerbi_metrics_book.client import Json, api_path
 from powerbi_metrics_book.output import JsonOption
-from powerbi_metrics_book.tables import print_fields, print_table
+from powerbi_metrics_book.tables import print_fields, print_table, render_page
 
 app = typer.Typer(
     help="Ask questions and leave comments on anything in the book. "
@@ -69,6 +69,16 @@ def _post(
 @app.command("list")
 def list_threads(
     context: typer.Context,
+    kind: Annotated[
+        str | None,
+        typer.Option(help="Only questions or comments: question or comment."),
+    ] = None,
+    cursor: Annotated[
+        str | None, typer.Option(help="The cursor at the end of the last page.")
+    ] = None,
+    limit: Annotated[
+        int | None, typer.Option(help="Threads per page, up to 100.")
+    ] = None,
     mine: Annotated[bool, typer.Option("--mine", help="Only your own.")] = False,
     status: Annotated[
         str | None, typer.Option(help="open, answered or archived.")
@@ -90,14 +100,17 @@ def list_threads(
             raise typer.BadParameter(
                 "Write the element as kind:id.", param_hint="--element"
             )
-    show_list(
+    show_object(
         context,
         json_output,
+        "GET",
         "/threads",
-        "items",
-        THREAD_COLUMNS,
         "the threads",
+        render=render_page(THREAD_COLUMNS),
         query=query_of(
+            kind=kind,
+            cursor=cursor,
+            limit=limit,
             mine=True if mine else None,
             status=status,
             element_kind=element_kind,
