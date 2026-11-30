@@ -39,6 +39,7 @@ import {
   wordsComparedWithOtherLabels,
 } from "./checks.js";
 import { liveVariants } from "./metrics.js";
+import { columnVisibleTo } from "./terms.js";
 import { requireCurator } from "./changes.js";
 import { visibleExceptions } from "../conventions/service.js";
 import { currentConventions } from "../conventions/store.js";
@@ -212,6 +213,7 @@ async function checkedTerms(
   { db }: Deps,
   run: Run,
   names?: readonly string[],
+  view?: ModelView,
 ): Promise<Checked[]> {
   const named =
     names === undefined ? undefined : inArray(term.name, [...names]);
@@ -229,7 +231,16 @@ async function checkedTerms(
     .from(termColumn)
     .innerJoin(powerbiColumn, eq(powerbiColumn.id, termColumn.column_id))
     .innerJoin(term, eq(term.id, termColumn.term_id))
-    .where(and(isNull(powerbiColumn.removed_at), named))
+    .innerJoin(powerbiTable, eq(powerbiTable.id, powerbiColumn.table_id))
+    .innerJoin(powerbiDataset, eq(powerbiDataset.id, powerbiColumn.dataset_id))
+    .where(
+      and(
+        named,
+        view
+          ? columnVisibleTo(term.id, view.allowed, view.hidesPii)
+          : isNull(powerbiColumn.removed_at),
+      ),
+    )
     .groupBy(termColumn.term_id);
   const backed = new Map(backing.map((row) => [row.term_id, row]));
   return rows.map((row) => {
@@ -298,7 +309,10 @@ export async function unusedExceptions(
   deps: Deps,
   conventions: Conventions,
   only?: CheckTarget,
-  checkedElementsInRun?: CheckedElement[],
+  {
+    elements: checkedElementsInRun,
+    view,
+  }: { elements?: CheckedElement[]; view?: ModelView } = {},
 ): Promise<UnusedException[]> {
   const run: Run = { conventions, exceptions: exceptionIndex(conventions) };
   const exceptions = conventions.exceptions
@@ -310,11 +324,14 @@ export async function unusedExceptions(
   const metrics = namesOf("metric");
   const terms = namesOf("term");
   const elements = exceptions.some(({ target }) => target.dataset !== undefined)
-    ? (checkedElementsInRun ?? (await checkedElements(deps, run)))
+    ? (checkedElementsInRun ??
+      (await checkedElements(deps, run, view?.allowed, view?.hidesPii)))
     : [];
   const checked = [
-    ...(metrics.length > 0 ? await checkedMetrics(deps, run, metrics) : []),
-    ...(terms.length > 0 ? await checkedTerms(deps, run, terms) : []),
+    ...(metrics.length > 0
+      ? await checkedMetrics(deps, run, metrics, view)
+      : []),
+    ...(terms.length > 0 ? await checkedTerms(deps, run, terms, view) : []),
     ...elements,
   ];
   const byTarget = new Map(

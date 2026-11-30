@@ -279,7 +279,9 @@ describe("unusedExceptions", () => {
     };
     const started = performance.now();
     expect(
-      await unusedExceptions({ db: logged }, conventions, undefined, elements),
+      await unusedExceptions({ db: logged }, conventions, undefined, {
+        elements,
+      }),
     ).toEqual([]);
     expect(performance.now() - started).toBeLessThan(1000);
   });
@@ -503,7 +505,7 @@ describe("whole-book element checks", () => {
         { db: tx },
         conventions,
         undefined,
-        checked,
+        { elements: checked },
       );
       expect(statements).toHaveLength(reads);
       expect(unused).toEqual([

@@ -524,7 +524,7 @@ export async function unrelateMetric(
  * not a PII column when the caller may not read PII: what a term shows and
  * what its list counts. Its query joins the column's table and dataset.
  */
-const columnVisibleTo = (
+export const columnVisibleTo = (
   termId: string | SQLWrapper,
   allowed: SQL,
   hidesPii: boolean,
