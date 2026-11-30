@@ -2335,6 +2335,7 @@ export interface components {
       owner: string | null;
       /** @enum {string} */
       trust_state: "draft" | "agent_verified" | "human_verified";
+      calculation_changed: boolean;
       verified_by: string | null;
       verified_at: string | null;
       /** @enum {string} */
@@ -2449,6 +2450,19 @@ export interface components {
       owner: string | null;
       /** @enum {string} */
       trust_state: "draft" | "agent_verified" | "human_verified";
+      calculation_changed: boolean;
+      calculation_changes: {
+        dataset_id: string;
+        dataset_name: string;
+        measure_name: string;
+        reviewed_expression: string | null;
+        current_expression: string | null;
+      }[];
+      calculation_review_token: string;
+      calculation_next_cursor?: string;
+      calculation_part?: number;
+      calculation_parts?: number;
+      calculation_more_changes?: boolean;
       verified_by: string | null;
       /** @description The display name of whoever verified or approved it. Never an email. */
       verified_by_name: string | null;
@@ -2686,6 +2700,7 @@ export interface components {
         summary_truncated?: true;
         /** @enum {string} */
         trust_state: "draft" | "agent_verified" | "human_verified";
+        calculation_changed: boolean;
       }[];
     };
     IconSet: {
@@ -3088,6 +3103,7 @@ export interface components {
             label: string;
             /** @enum {string} */
             trust_state: "draft" | "agent_verified" | "human_verified";
+            calculation_changed: boolean;
           };
         }[];
         failed_queries: {
@@ -5020,6 +5036,7 @@ export interface operations {
               label: string;
               /** @enum {string} */
               trust_state: "draft" | "agent_verified" | "human_verified";
+              calculation_changed: boolean;
               similarity: number;
             }[];
             /** @description Likely merges: `measure` is `into_measure` plus `word`, or the same name when `axis` is `name`, from names alone. When `axis` is `calculation`, both metrics hold a base measure with the same DAX once normalised and its measure references written out, usually under two names. That says nothing of the rows in each model, so check both. One entry for the two names under the two metrics, however many datasets hold them. Both metrics' variants name the measures. */
@@ -5081,6 +5098,7 @@ export interface operations {
         name_contains?: string;
         category?: string;
         not_filed?: string;
+        calculation_changed?: string;
         unit?: string;
         cursor?: string;
         limit?: string;
@@ -5116,6 +5134,7 @@ export interface operations {
               category: components["schemas"]["Category"] | null;
               /** @enum {string} */
               trust_state: "draft" | "agent_verified" | "human_verified";
+              calculation_changed: boolean;
               /** @enum {string} */
               origin: "sync" | "curator";
               custom: {
@@ -5245,7 +5264,9 @@ export interface operations {
   };
   getApiV1MetricsByName: {
     parameters: {
-      query?: never;
+      query?: {
+        calculation_cursor?: string;
+      };
       header?: never;
       path: {
         name: string;
@@ -5541,7 +5562,9 @@ export interface operations {
   };
   postApiV1MetricsByNameVerify: {
     parameters: {
-      query?: never;
+      query?: {
+        calculation_review_token?: string;
+      };
       header?: never;
       path: {
         name: string;
@@ -5588,6 +5611,15 @@ export interface operations {
       };
       /** @description No such thing, or none the caller may see. */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description It conflicts with the book as it is. */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -7003,7 +7035,9 @@ export interface operations {
   };
   postApiV1MetricsByNameApprove: {
     parameters: {
-      query?: never;
+      query?: {
+        calculation_review_token?: string;
+      };
       header?: never;
       path: {
         name: string;
@@ -7050,6 +7084,15 @@ export interface operations {
       };
       /** @description No such thing, or none the caller may see. */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description It conflicts with the book as it is. */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -9717,6 +9760,7 @@ export interface operations {
               } | null;
               trust_state:
                 ("draft" | "agent_verified" | "human_verified") | null;
+              calculation_changed: boolean;
               score: number;
               /** @enum {string} */
               match: "exact" | "words" | "meaning";
@@ -10598,6 +10642,7 @@ export interface operations {
                 label: string;
                 /** @enum {string} */
                 trust_state: "draft" | "agent_verified" | "human_verified";
+                calculation_changed: boolean;
               } | null;
             }[];
           };

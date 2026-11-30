@@ -132,7 +132,7 @@ share code. Pieces only this product has were read on 25 October 2026.
 | API | `hono@4.13.13`, `@hono/node-server@2.1.5`, `hono-openapi@1.5.0` | 4.13.14 came out on 25 October, under the one day pnpm's minimum release age requires; Metrics Book's manifest pins 4.13.13 too. |
 | Database | Postgres 18 with pgvector (`pgvector/pgvector:pg18`), `drizzle-orm@0.45.4`, `drizzle-kit@0.31.11`, `pg@8.23.1` | |
 | Auth | `better-auth@1.7.12` | Pinned exact; advisories watched. |
-| Policies | `ghcr.io/cerbos/cerbos:0.57.0`, `@cerbos/http@0.30.1` | |
+| Policies | `ghcr.io/cerbos/cerbos:0.58.0`, `@cerbos/http@0.30.1` | |
 | UI | `react@19.3.1`, `vite@8.3.5`, `@tanstack/react-router@1.170.46`, `@tanstack/react-query@5.104.5`, `tailwindcss@4.3.3` | |
 | Docs | Astro 7, `@astrojs/starlight@0.42.7` | |
 | CLI | Python 3.13, `typer==0.27.3`, `httpx==0.28.1`; `ruff==0.17.2`, `mypy==2.4.0`, `pytest==9.1.1` | |

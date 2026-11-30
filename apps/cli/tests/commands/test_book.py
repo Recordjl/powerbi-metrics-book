@@ -249,6 +249,29 @@ def test_show_prints_the_failing_checks_before_the_fields_and_the_dax_reference(
         assert expected in text
 
 
+def test_show_flags_a_changed_calculation(serve: Serve) -> None:
+    metric = a_metric(
+        trust_state="human_verified",
+        calculation_changed=True,
+        calculation_changes=[
+            {
+                "dataset_name": "Sales",
+                "measure_name": "Returns",
+                "reviewed_expression": "SUM('Sales'[Returns])",
+                "current_expression": "COUNTROWS('Returns')",
+            }
+        ],
+    )
+    serve(routes({("GET", "/metrics/number_of_orders"): json_response(200, metric)}))
+
+    shown = run("metrics", "show", "number_of_orders").stdout
+
+    assert "Calculation changed since review" in shown
+    assert "Returns in Sales" in shown
+    assert "SUM('Sales'[Returns])" in shown
+    assert "COUNTROWS('Returns')" in shown
+
+
 def test_show_json_is_the_apis_document(serve: Serve) -> None:
     metric = a_metric()
     serve(routes({("GET", "/metrics/number_of_orders"): json_response(200, metric)}))
@@ -276,18 +299,33 @@ def test_list_sends_the_filters_and_says_how_to_read_on(serve: Serve) -> None:
     result = run(
         "metrics", "list", "--category", "sales",
         "--trust-state", "draft", "--trust-state", "agent_verified",
-        "--custom", "owner_team=finance", "--limit", "5",
+        "--custom", "owner_team=finance", "--limit", "5", "--calculation-changed",
     )  # fmt: skip
 
     assert dict(seen[0].url.params) == {
         "category": "sales",
         "trust_states": "draft,agent_verified",
         "custom.owner_team": "finance",
+        "calculation_changed": "true",
         "limit": "5",
     }
     assert "number_of_orders" in result.stdout
     assert "--cursor abc" in result.stdout
     assert json.loads(run("metrics", "list", "--json").stdout) == page
+
+
+def test_find_metrics_without_a_category(serve: Serve) -> None:
+    seen = serve(
+        routes(
+            {
+                ("GET", "/metrics"): json_response(
+                    200, {"items": [], "next_cursor": None}
+                )
+            }
+        )
+    )
+    assert run("metrics", "list", "--not-filed").exit_code == 0
+    assert dict(seen[0].url.params) == {"not_filed": "true"}
 
 
 def test_create_sends_the_name_and_only_the_fields_given(serve: Serve) -> None:
@@ -386,6 +424,31 @@ def test_metric_changes_send_what_the_api_takes_and_show_the_metric(
     assert "Number of orders" in result.stdout
     assert (seen[0].method, seen[0].url.path) == (method, API + path)
     assert (sent(seen[0]) if body else seen[0].content) == (body or b"")
+
+
+def test_verify_can_confirm_a_reviewed_calculation(serve: Serve) -> None:
+    seen = serve(
+        routes(
+            {
+                ("POST", "/metrics/number_of_orders/verify"): json_response(
+                    200, a_metric(trust_state="agent_verified")
+                )
+            }
+        )
+    )
+
+    result = run(
+        "metrics",
+        "verify",
+        "number_of_orders",
+        "--calculation-review-token",
+        "calculation-token",
+    )
+
+    assert result.exit_code == 0
+    assert [dict(request.url.params) for request in seen] == [
+        {"calculation_review_token": "calculation-token"}
+    ]
 
 
 def test_verify_refused_shows_the_apis_sentence_and_exits_1(serve: Serve) -> None:

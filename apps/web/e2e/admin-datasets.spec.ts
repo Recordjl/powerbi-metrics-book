@@ -189,7 +189,9 @@ test("turning Marketing off updates filter counts and the catalog; Undo restores
       exact: true,
     });
     await expect(
-      tree.getByRole("link", { name: "Retail", exact: true }),
+      tree
+        .locator('a[href^="/catalog/datasets/"]')
+        .filter({ hasText: /^Retail$/ }),
     ).toBeVisible();
     await expect(
       tree

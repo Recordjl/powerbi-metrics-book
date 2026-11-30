@@ -47,7 +47,7 @@ const CLOSE: DaxToken = { kind: "close", text: ")" };
 // recover. What a measure may hold or write out to, in characters because a
 // token can be any length, and how deep its references may go, which also bounds
 // the recursion over them.
-const MAX_DAX_CHARS = 500_000;
+export const MAX_DAX_CHARS = 500_000;
 const MAX_EXPANSION_DEPTH = 200;
 const TOO_LONG = `Its DAX writes out to more than ${String(MAX_DAX_CHARS)} characters.`;
 const REFERENCE_CHARS = "CALCULATE()".length;

@@ -14,6 +14,7 @@ import { categoriesQuery } from "../queries";
 import { categoryTrail, findCategory } from "../tree/model";
 import { metricQuery, variantsQuery } from "../../review/queries";
 import { AcceptedAnswers } from "../../review/accepted-answers";
+import { CalculationChanges } from "../../review/calculation-changes";
 import { History } from "../../review/history";
 import { Panel } from "../../review/panel";
 import { QuestionsSection } from "../../review/questions";
@@ -115,6 +116,7 @@ export function MetricPage({
             </p>
             <TrustState metric={metric.data} />
           </header>
+          <CalculationChanges metric={metric.data} />
           <Exports name={metric.data.name} />
           <MetricDocumentation metric={metric.data} />
           <DocumentationEditor metric={metric.data} me={me} />

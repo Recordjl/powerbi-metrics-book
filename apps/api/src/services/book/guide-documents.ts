@@ -1,5 +1,14 @@
+import { calculationChanged } from "./calculation-review.js";
 import { metricVisibility } from "./visibility.js";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  getTableColumns,
+  inArray,
+  isNull,
+  sql,
+} from "drizzle-orm";
 import type { ServiceContext } from "../../context.js";
 import { user } from "../../db/schema/auth.js";
 import {
@@ -24,7 +33,10 @@ export async function guideDocuments(context: ServiceContext) {
   const allowed = await context.access.describableDatasets(context.principal);
   const hides = !(await readsPii(context));
   const rows = await db
-    .select()
+    .select({
+      ...getTableColumns(metric),
+      calculation_changed: calculationChanged(db, metric.id, allowed, hides),
+    })
     .from(metric)
     .where(and(visibleMetric(db, allowed, hides), isNull(metric.dismissed_at)));
   const ids = rows.map((row) => row.id);

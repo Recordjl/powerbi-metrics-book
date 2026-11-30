@@ -960,6 +960,15 @@ too, so it says how many datasets hold a measure of this name. For a caller who
 may not read PII it leaves out a dataset holding only a PII copy. A measure's DAX can name a PII
 column, but never shows its values.
 
+Calculation reviews retain the reviewed DAX for a filed measure and its
+referenced measures so a curator can compare it with the next scan. The API
+and worker roles can read and update these snapshots. Reading a change or
+counting it toward a metric's review flag requires access to the variant's
+dataset and measure. PII rules also apply to the dependency names in the
+reviewed and current versions. Confirmation uses the caller's visible changes
+and checks the review token against those changes again before writing the
+new baseline. A caller cannot clear a change hidden from them.
+
 Documentation reads and checks use the same dataset and PII gates as the
 catalog. The new documentation columns follow the element's visibility.
 Checks work out a column's key status and a table's kind from what the

@@ -326,6 +326,32 @@ def test_questions_list_splits_the_element_and_refuses_a_bad_one(serve: Serve) -
     assert run("questions", "list", "--element", "metric").exit_code == 2
 
 
+def test_follow_a_page_of_questions(serve: Serve) -> None:
+    seen = serve(
+        lambda request: json_response(200, {"items": [], "next_cursor": "after2"})
+    )
+    result = run(
+        "questions",
+        "list",
+        "--kind",
+        "question",
+        "--status",
+        "open",
+        "--cursor",
+        "after1",
+        "--limit",
+        "20",
+    )
+    assert result.exit_code == 0, result.stderr
+    assert "repeat with --cursor after2" in result.stdout
+    assert dict(seen[0].url.params) == {
+        "kind": "question",
+        "status": "open",
+        "cursor": "after1",
+        "limit": "20",
+    }
+
+
 def test_show_lists_the_replies(serve: Serve) -> None:
     thread = {
         "id": "thr_1",

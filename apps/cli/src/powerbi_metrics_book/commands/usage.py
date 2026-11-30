@@ -48,7 +48,10 @@ def _render(console: Console, answer: dict[str, Json]) -> None:
 def report(
     context: typer.Context,
     since: Annotated[
-        str, typer.Option(help="Start as an ISO time or days back, such as 30d.")
+        str,
+        typer.Option(
+            help="Start as an ISO time or a relative period, such as 30d or 23h."
+        ),
     ],
     until: Annotated[
         str | None, typer.Option(help="End as an ISO time; now if omitted.")
@@ -60,8 +63,12 @@ def report(
     json_output: JsonOption = False,
 ) -> None:
     """Show coverage and structure gaps as Markdown tables, for curators and admins."""
-    if since.endswith("d") and since[:-1].isdigit():
-        since = (datetime.now(UTC) - timedelta(days=int(since[:-1]))).isoformat()
+    if since.endswith(("d", "h")) and since[:-1].isdigit():
+        amount = int(since[:-1])
+        period = (
+            timedelta(days=amount) if since.endswith("d") else timedelta(hours=amount)
+        )
+        since = (datetime.now(UTC) - period).isoformat()
     show_object(
         context,
         json_output,

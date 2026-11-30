@@ -130,7 +130,10 @@ function MetricCell({ metric }: { metric: NonNullable<Field["metric"]> }) {
       </Link>
       {detail.data && (
         <span className="ml-2">
-          <Trust state={detail.data.trust_state} />
+          <Trust
+            state={detail.data.trust_state}
+            calculationChanged={detail.data.calculation_changed}
+          />
         </span>
       )}
     </span>

@@ -136,7 +136,10 @@ export function TermPage({ name }: { name: string }) {
                   </Link>
                   <p className="mt-1 text-meta text-ink-2">{metric.summary}</p>
                   <p className="mt-1">
-                    <Trust state={metric.trust_state} />
+                    <Trust
+                      state={metric.trust_state}
+                      calculationChanged={metric.calculation_changed}
+                    />
                   </p>
                 </li>
               ))}

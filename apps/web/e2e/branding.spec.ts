@@ -109,7 +109,12 @@ test("a brand name and logo set under General show on the signed-out sign-in and
           });
           try {
             await branded(guest, "/sign-in", `Sign in to ${brand}`, brand);
-            await branded(guest, link, `Admin invited you to ${brand}`, brand);
+            await branded(
+              guest,
+              link,
+              `Admin, Sample book reader invited you to ${brand}`,
+              brand,
+            );
           } finally {
             await guest.close();
           }

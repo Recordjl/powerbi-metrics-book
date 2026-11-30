@@ -2,7 +2,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Breadcrumb, Crumb } from "../../shell/breadcrumb";
 import { plural } from "../../shell/plural";
-import { ErrorState, Loading } from "../../shell/states";
+import { EmptyState, ErrorState, Loading } from "../../shell/states";
 import {
   bookSummaryQuery,
   categoriesQuery,
@@ -13,6 +13,32 @@ import { MetricList } from "./metric-list";
 import { MetricColumnHeads } from "./metric-row";
 
 const NOT_FILED = { not_filed: "true" } as const;
+const CALCULATION_CHANGES = { calculation_changed: "true" } as const;
+
+export function CalculationChangesView() {
+  const list = useInfiniteQuery(metricPagesQuery(CALCULATION_CHANGES));
+  const empty = list.data?.pages[0]?.items.length === 0;
+  return (
+    <>
+      <Breadcrumb here="Calculation changes">
+        <Crumb to="/catalog">Metrics</Crumb>
+      </Breadcrumb>
+      <h1 className="text-title font-semibold">Calculation changes</h1>
+      <div className="mt-6">
+        {empty ? (
+          <EmptyState title="No calculations to review">
+            Metrics with DAX changes since their last review will appear here.
+          </EmptyState>
+        ) : (
+          <>
+            <MetricColumnHeads />
+            <MetricList filter={CALCULATION_CHANGES} total={undefined} />
+          </>
+        )}
+      </div>
+    </>
+  );
+}
 
 /**
  * The first page and the count are two requests, so they can disagree for a moment:
@@ -138,6 +164,13 @@ export function MetricsHome({ notFiledOnly }: { notFiledOnly: boolean }) {
           What each number means, and the Power BI measures that compute it,
           filed by category. Agents answer from these first.
         </p>
+        <Link
+          to="/catalog"
+          search={{ view: "calculation-changes" }}
+          className="mt-3 inline-block text-ui text-accent underline underline-offset-4 hover:text-accent-hover"
+        >
+          Calculation changes
+        </Link>
       </header>
       <div className="mt-6">
         <MetricColumnHeads />

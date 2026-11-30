@@ -122,6 +122,12 @@ export const findTools: readonly Tool[] = [
       "Lists the book's metrics, A to Z by key, as small anchors (key, label, a 240-character summary, unit, category, trust state, dataset_count). Use it to browse or filter; use search to find a metric by a word, and get_metric for one metric's definition and its measures. Dismissed metrics are left out. The first page carries total, how many metrics match, among those you may describe. Page on with next_cursor. Long text is cut with a _truncated flag.",
     input: z.strictObject({
       ...bookFilters,
+      calculation_changed: z
+        .boolean()
+        .optional()
+        .describe(
+          "Filter by whether a visible calculation has changed since review.",
+        ),
       name_contains: nameContains.describe(
         "Only metrics whose name, label or aliases contain this text, ignoring case.",
       ),

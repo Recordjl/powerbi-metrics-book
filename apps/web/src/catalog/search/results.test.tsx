@@ -57,6 +57,7 @@ it("renders ordered sections with API counts and five rows before Show all", () 
         summary: "sales summary",
         dataset: null,
         trust_state: null,
+        calculation_changed: false,
         score: 1,
         match: "meaning",
         path: [
@@ -98,6 +99,7 @@ it("draws a hit for the dialog's option without a link of its own", () => {
     summary: "Sales after returns",
     dataset: null,
     trust_state: null,
+    calculation_changed: false,
     score: 1,
     match: "meaning",
     path: [],
@@ -118,7 +120,8 @@ it("leads with the best match, and leaves it out of its own section", () => {
     label: "Net sales",
     summary: "Sales after returns",
     dataset: null,
-    trust_state: null,
+    trust_state: "human_verified",
+    calculation_changed: true,
     score: 1,
     match: "exact",
     path: [
@@ -134,6 +137,8 @@ it("leads with the best match, and leaves it out of its own section", () => {
   expect(html).toContain("Commercial");
   expect(html.match(/Net sales/g)).toHaveLength(1);
   expect(html).toContain("Gross");
+  expect(html).toContain("Calculation changed since review");
+  expect(html).not.toContain("Approved by a person");
 });
 
 it("keeps the query and the filters on a best match's workspace link", () => {
@@ -146,6 +151,7 @@ it("keeps the query and the filters on a best match's workspace link", () => {
     summary: "Every order line",
     dataset: null,
     trust_state: null,
+    calculation_changed: false,
     score: 1,
     match: "exact",
     path: [
@@ -173,6 +179,7 @@ const measure: SearchHit = {
   summary: "previous year",
   dataset: null,
   trust_state: "draft",
+  calculation_changed: false,
   score: 1,
   match: "words",
   path: [],

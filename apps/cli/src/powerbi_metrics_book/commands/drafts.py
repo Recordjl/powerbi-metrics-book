@@ -11,6 +11,7 @@ from powerbi_metrics_book.answers import (
     objects_of,
     one_line,
     query_of,
+    show_calculation_status,
     text_of,
 )
 from powerbi_metrics_book.client import Json
@@ -58,10 +59,11 @@ def _show_draft(console: Console, draft: dict[str, Json]) -> None:
     if draft.get("hidden_variants"):
         line(console, f"  ({one_line(draft['hidden_variants'])} more variants hidden)")
     for closest in objects_in(draft, "closest_metrics"):
+        trust = show_calculation_status(closest)
         line(
             console,
             f"  closest metric {one_line(closest.get('name'))} "
-            f"({one_line(closest.get('trust_state'))}, "
+            f"({one_line(trust.get('trust_state'))}, "
             f"similarity {one_line(closest.get('similarity'))})",
         )
     for merge in objects_of(draft.get("suggested_merges"), "the suggested merges"):

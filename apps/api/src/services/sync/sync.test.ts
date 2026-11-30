@@ -27,7 +27,11 @@ import { MemorySecrets, MemorySettings } from "../../../test/doubles.js";
 import { find, startPowerBi } from "../../../test/powerbi-support.js";
 import { rolledBack, setRole } from "../../../test/sample-mirror.js";
 import type { AppDeps, Db } from "../../context.js";
-import { metric, metricVariant } from "../../db/schema/book.js";
+import {
+  metric,
+  metricCalculation,
+  metricVariant,
+} from "../../db/schema/book.js";
 import * as schema from "../../db/schema/index.js";
 import {
   powerbiAccess,
@@ -279,6 +283,72 @@ describe("runSync", () => {
         expect(new Set(metrics).size, JSON.stringify(draft.base)).toBe(1);
         expect(metrics[0]).toBeDefined();
       }
+    });
+  });
+
+  it("keeps the last mirrored calculation for a previously curated mapping and clears a reverted change", async () => {
+    const tenant = sampleTenant();
+    await withSync(tenant, async (tx, sync) => {
+      await sync();
+      const measure = await measureNamed(tx, tenant, "Return rate");
+      const [filing] = await tx
+        .select()
+        .from(metricVariant)
+        .where(eq(metricVariant.measure_id, measure.id));
+      if (!filing) throw new Error("The draft must have a filing.");
+      await tx
+        .update(metric)
+        .set({ touched_at: new Date() })
+        .where(eq(metric.id, filing.metric_id));
+      const source = find(
+        datasetNamed(tenant, SALES).tables.flatMap((table) => table.measures),
+        (m) => m.name === "Return rate",
+      );
+      const reviewed = source.expression;
+      source.expression = "123";
+      await sync();
+      const readChanges = () =>
+        tx
+          .select()
+          .from(metricCalculation)
+          .where(
+            and(
+              eq(metricCalculation.variant_id, filing.id),
+              eq(metricCalculation.changed, true),
+            ),
+          );
+      expect(await readChanges()).toContainEqual(
+        expect.objectContaining({
+          source_id: measure.id,
+          reviewed_expression: reviewed,
+          current_expression: "123",
+        }),
+      );
+      await sync();
+      expect(await readChanges()).toContainEqual(
+        expect.objectContaining({ reviewed_expression: reviewed }),
+      );
+      source.expression = reviewed;
+      await sync();
+      expect(await readChanges()).toEqual([]);
+      const dataset = datasetNamed(tenant, SALES).id;
+      const enabled = (value: boolean) =>
+        tx
+          .update(powerbiDataset)
+          .set({ enabled: value })
+          .where(eq(powerbiDataset.id, dataset));
+      await enabled(false);
+      source.expression = "456";
+      await sync();
+      expect(await readChanges()).toEqual([]);
+      await enabled(true);
+      await sync();
+      expect(await readChanges()).toContainEqual(
+        expect.objectContaining({
+          reviewed_expression: reviewed,
+          current_expression: "456",
+        }),
+      );
     });
   });
 

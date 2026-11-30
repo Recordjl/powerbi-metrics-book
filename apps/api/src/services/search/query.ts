@@ -1,3 +1,4 @@
+import { calculationChanged } from "../book/calculation-review.js";
 import { and, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { ServiceContext } from "../../context.js";
@@ -123,6 +124,7 @@ export type SearchHit = {
   /** The one dataset the caller may describe that holds it; null for none, or for several (a metric). */
   dataset: Ref | null;
   trust_state: TrustState | null;
+  calculation_changed: boolean;
   score: number;
   match: "exact" | "words" | "meaning";
   /** What holds it, root first; empty for a term, and for anything in a dataset the caller may not describe. */
@@ -381,7 +383,8 @@ export async function search(
     ? reached
     : sql`(${searchDocument.kind} = 'term' or cardinality(${searchDocument.dataset_ids}) = 0 or ${reached})`;
   // A metric also answers to the rule every other read of a metric uses.
-  const metricShown = visibleMetric(db, allowed, !(await readsPii(context)));
+  const hides = !(await readsPii(context));
+  const metricShown = visibleMetric(db, allowed, hides);
   const visibleAsMetric = sql`(${searchDocument.kind} <> 'metric' or exists (select 1 from ${metric} where ${metric.id} = ${searchDocument.element_id} and ${metricShown}))`;
 
   const kinds =
@@ -517,6 +520,11 @@ export async function search(
       where ${metricVariant.id} = ${d.element_id} and ${metricShown})
     end`;
 
+  const owningMetricId = sql`case ${d.kind}
+    when 'metric' then ${d.element_id}
+    when 'variant' then (select v.metric_id from metric_variant v where v.id = ${d.element_id})
+    end`;
+  const changed = calculationChanged(db, owningMetricId, allowed, hides);
   const searching = db.transaction(async (tx) => {
     await tx.execute(
       sql`select set_config('statement_timeout', ${String(limits.statement_timeout_ms)}, true), set_config('hnsw.ef_search', '100', true),
@@ -563,6 +571,7 @@ export async function search(
         case when ${d.kind} = 'category' then (select c.key from category c where c.id = ${d.element_id}) end as key,
         ${d.label} as label,
         left(${d.summary}, ${SUMMARY_MAX + 1}) as summary, ${d.trust_state} as trust_state,
+        ${changed} as calculation_changed,
         (hit.score + ${lifted})::float8 as score, hit.match,
         (select json_build_object('kind', 'dataset', 'id', min(${powerbiDataset.id}::text), 'name', min(${powerbiDataset.name}))
           from ${powerbiDataset}

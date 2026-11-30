@@ -18,7 +18,7 @@ const METRIC = {
   failing_checks: [],
 } as unknown as Metric;
 
-function approveShown(demo: boolean) {
+function approveButton(demo: boolean, metric: Metric = METRIC) {
   const client = new QueryClient({
     defaultOptions: { queries: { staleTime: Infinity, retry: false } },
   });
@@ -37,21 +37,33 @@ function approveShown(demo: boolean) {
   act(() => {
     root.render(
       <QueryClientProvider client={client}>
-        <Approve metric={METRIC} me={CURATOR} />
+        <Approve metric={metric} me={CURATOR} />
       </QueryClientProvider>,
     );
   });
-  const shown = host.textContent.includes("Approve");
+  const label = host.querySelector("button")?.textContent;
   act(() => {
     root.unmount();
   });
   host.remove();
-  return shown;
+  return label;
 }
 
 it("shows Approve to a curator, and hides it in the demo", () => {
-  expect(approveShown(false)).toBe(true);
-  expect(approveShown(true)).toBe(false);
+  expect(approveButton(false)).toBe("Approve");
+  expect(approveButton(true)).toBeUndefined();
+});
+
+it("lets curators confirm a changed calculation on an already approved metric", () => {
+  const approved = { ...METRIC, trust_state: "human_verified" } as const;
+  expect(approveButton(false, approved)).toBeUndefined();
+  expect(
+    approveButton(false, {
+      ...approved,
+      calculation_changed: true,
+      calculation_review_token: "review-token",
+    }),
+  ).toBe("Confirm review");
 });
 
 it("lists each failing result with its rule id after the sentence", () => {

@@ -4,9 +4,11 @@ import typer
 from rich.console import Console
 
 from powerbi_metrics_book.answers import (
+    CALCULATION_CHANGED,
     Custom,
     custom_fields,
     custom_filters,
+    dax_block,
     dig,
     list_or_none,
     object_of,
@@ -14,6 +16,7 @@ from powerbi_metrics_book.answers import (
     objects_of,
     one_line,
     query_of,
+    show_calculation_status,
     string_field,
     text_or_none,
 )
@@ -89,6 +92,32 @@ def _show_metric(console: Console, metric: dict[str, Json]) -> None:
         f"{one_line(metric.get('name'))}: {one_line(metric.get('label'))} "
         f"({one_line(metric.get('trust_state'))})",
     )
+    if metric.get("calculation_changed") is True:
+        line(console, f"\n{CALCULATION_CHANGED}")
+        if metric.get("calculation_part"):
+            line(
+                console,
+                f"DAX part {metric['calculation_part']} "
+                f"of {metric['calculation_parts']}",
+            )
+        for change in objects_in(metric, "calculation_changes"):
+            name = one_line(change.get("measure_name"))
+            dataset = one_line(change.get("dataset_name"))
+            line(console, f"  {name} in {dataset}")
+            for field, label in (
+                ("reviewed_expression", "At last review"),
+                ("current_expression", "Current"),
+            ):
+                expression = change.get(field)
+                if isinstance(expression, str):
+                    line(console, f"    {label}\n{dax_block(expression, '    ')}")
+                else:
+                    line(console, f"    {label}: DAX unavailable")
+        cursor = metric.get("calculation_next_cursor")
+        if cursor:
+            line(console, f"Continue the comparison with --calculation-cursor {cursor}")
+        if metric.get("calculation_more_changes"):
+            line(console, "This metric has more comparisons.")
     failing = objects_in(metric, "failing_checks")
     if failing:
         line(console, f"\nFailing checks ({len(failing)})")
@@ -186,6 +215,7 @@ def _metric(
     *,
     action: str | None = None,
     body: Json = None,
+    query: Query | None = None,
 ) -> None:
     segments = ("metrics", name) if action is None else ("metrics", name, action)
     show_object(
@@ -195,6 +225,7 @@ def _metric(
         api_path(*segments),
         what,
         body=body,
+        query=query,
         render=_show_metric,
     )
 
@@ -288,6 +319,12 @@ def list_metrics(
         list[str] | None,
         typer.Option(help="Only metrics whose custom field matches, key=value."),
     ] = None,
+    not_filed: Annotated[
+        bool, typer.Option(help="Only metrics with no category.")
+    ] = False,
+    calculation_changed: Annotated[
+        bool, typer.Option(help="Only metrics with calculations changed since review.")
+    ] = False,
     limit: Annotated[int | None, typer.Option(help="At most this many.")] = None,
     cursor: Annotated[
         str | None, typer.Option(help="The cursor the last page ended with.")
@@ -303,6 +340,8 @@ def list_metrics(
         **query_of(
             category=category,
             trust_states=",".join(trust_state) if trust_state else None,
+            calculation_changed="true" if calculation_changed else None,
+            not_filed="true" if not_filed else None,
             unit=unit,
             dataset=dataset,
             workspace=workspace,
@@ -319,12 +358,20 @@ def list_metrics(
         "/metrics",
         "the metrics",
         query=query,
-        render=render_page(LIST_COLUMNS),
+        render=render_page(LIST_COLUMNS, row=show_calculation_status),
     )
 
 
 @app.command("show")
-def show(context: typer.Context, name: Name, json_output: JsonOption = False) -> None:
+def show(
+    context: typer.Context,
+    name: Name,
+    calculation_cursor: Annotated[
+        str | None,
+        typer.Option(help="Read the next part of a long calculation comparison."),
+    ] = None,
+    json_output: JsonOption = False,
+) -> None:
     """Show a metric completely: failing checks first, then its fields, base
     variants per dataset (with the measure_reference to use in DAX), the count
     of its other variants by shift, terms and, when questions are on,
@@ -332,7 +379,14 @@ def show(context: typer.Context, name: Name, json_output: JsonOption = False) ->
 
     Use a variant's DAX instead of writing your own: `pbmb variants show <id>`.
     """
-    _metric(context, json_output, "GET", name, "the metric")
+    _metric(
+        context,
+        json_output,
+        "GET",
+        name,
+        "the metric",
+        query=query_of(calculation_cursor=calculation_cursor),
+    )
 
 
 @app.command("create")
@@ -533,11 +587,29 @@ def delete(context: typer.Context, name: Name, json_output: JsonOption = False) 
 
 
 @app.command("verify")
-def verify(context: typer.Context, name: Name, json_output: JsonOption = False) -> None:
+def verify(
+    context: typer.Context,
+    name: Name,
+    calculation_review_token: Annotated[
+        str | None,
+        typer.Option(
+            help="The token from metrics show --json after reviewing the changed DAX."
+        ),
+    ] = None,
+    json_output: JsonOption = False,
+) -> None:
     """Mark a metric agent_verified. Refused while a check the conventions turn
     on fails; the sentence says which. A person approves it for
     human_verified: `pbmb metrics request-review`."""
-    _metric(context, json_output, "POST", name, "the metric", action="verify")
+    _metric(
+        context,
+        json_output,
+        "POST",
+        name,
+        "the metric",
+        action="verify",
+        query=query_of(calculation_review_token=calculation_review_token),
+    )
 
 
 @app.command("request-review")
@@ -561,12 +633,16 @@ def request_review(
             "trust_state": found.get("trust_state"),
             "note": "A person must open this link in a browser and approve.",
         }
+        note = f"It is {one_line(found.get('trust_state'))} until then."
+        if found.get("calculation_changed") is True:
+            document["calculation_changed"] = True
+            note = f"{CALCULATION_CHANGED}."
         session.emit(
             document,
             lambda console: line(
                 console,
                 f"A person must review {key}: open {link} in a browser and "
-                f"approve it. It is {one_line(found.get('trust_state'))} until then.",
+                f"approve it. {note}",
             ),
         )
 

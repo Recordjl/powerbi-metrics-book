@@ -148,6 +148,10 @@ export const text = z
   .min(1)
   .max(500)
   .refine(noNul, "A NUL character is not allowed.");
+/** The revision on the metric detail the curator reviewed. */
+export const calculationReviewQuery = z.object({
+  calculation_review_token: text.optional(),
+});
 export const free = z.string().max(20_000);
 export const guid = z.guid();
 /** A list in a query string, which carries only text: comma-separated values of one enum. */

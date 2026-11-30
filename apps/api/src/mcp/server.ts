@@ -82,7 +82,7 @@ export function instructionsFor(
           "This deployment runs on the invented sample tenant. Every name and number is sample data, not the company's; say so when you report one.",
         ]
       : []),
-    "This connector is the company's metrics book over its Power BI: the workspaces, datasets and measures you may see, and the metrics, terms and categories filed on top of them. The sync and curators draft metrics, so a book may be mostly drafts. trust_state draft means not verified, and an edit through a token returns a metric to draft. agent_verified was set through a token, by an agent or a person; only human_verified was approved by a person in a browser. whoami counts the metrics in each state. The connector reads, searches and queries, and never changes a definition." +
+    "This connector is the company's metrics book over its Power BI: the workspaces, datasets and measures you may see, and the metrics, terms and categories filed on top of them. The sync and curators draft metrics, so a book may be mostly drafts. trust_state draft means not verified, and an edit through a token returns a metric to draft. agent_verified was set through a token, by an agent or a person; only human_verified was approved by a person in a browser. When calculation_changed is true, a calculation has changed since review. Treat its equivalence as pending curator review. whoami counts the metrics in each state. The connector reads, searches and queries, and never changes a definition." +
       (questions
         ? " Its thread tools post, reply, upvote and accept on your own question, and none changes a metric, term or category."
         : ""),

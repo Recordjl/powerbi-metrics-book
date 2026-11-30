@@ -3,6 +3,7 @@ import { and, eq, ne, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import {
   metric,
+  metricCalculation,
   metricVariant,
   term,
   termColumn,
@@ -13,6 +14,7 @@ import {
   powerbiDataset,
   powerbiMeasure,
 } from "../../db/schema/mirror.js";
+import { piiRule } from "../../db/schema/pii.js";
 import { setRole } from "../../../test/sample-mirror.js";
 import {
   person,
@@ -21,6 +23,7 @@ import {
   serviceAccount,
   useSearchable,
 } from "../../../test/search-support.js";
+import { getMetric, listMetrics } from "../book/metrics.js";
 import { createEmbedder } from "./embedder.js";
 import { search } from "./query.js";
 
@@ -69,6 +72,85 @@ const ids = (answer: Awaited<ReturnType<typeof search>>) =>
   answer.items.map((hit) => hit.id);
 
 describe("search under metadata_visibility: powerbi", () => {
+  it("shows a calculation change only through a variant and dataset the caller can see", () =>
+    searchable({ provider: "none" }, async (s) => {
+      const filings = await s.tx
+        .select({
+          variant: metricVariant.id,
+          dataset: powerbiMeasure.dataset_id,
+          metric: metric.id,
+          measure: powerbiMeasure.id,
+          name: powerbiMeasure.name,
+        })
+        .from(metricVariant)
+        .innerJoin(metric, eq(metric.id, metricVariant.metric_id))
+        .innerJoin(
+          powerbiMeasure,
+          eq(powerbiMeasure.id, metricVariant.measure_id),
+        )
+        .where(eq(metric.name, "net_sales"));
+      const filed = filings[0];
+      const other = filings.find((row) => row.dataset !== filed?.dataset);
+      if (!filed || !other)
+        throw new Error("The sample needs Net sales in two datasets.");
+      await s.tx.insert(metricCalculation).values({
+        metric_id: filed.metric,
+        variant_id: filed.variant,
+        source_id: filed.measure,
+        reviewed_name: "Former measure",
+        reviewed_table: "Sample table",
+        current_name: filed.name,
+        current_table: "Sample table",
+        reviewed_expression: "1 + 1",
+        current_expression: "1 + 2",
+        changed: true,
+      });
+      for (const [dataset, changed] of [
+        [other.dataset, false],
+        [filed.dataset, true],
+      ] as const) {
+        const reader = s.as(person({ powerbi_dataset_ids: [dataset] }));
+        const detail = await getMetric(reader, filed.metric);
+        expect(detail.calculation_changed).toBe(changed);
+        expect(detail.calculation_changes).toHaveLength(Number(changed));
+        if (!changed) expect(JSON.stringify(detail)).not.toContain("1 + 1");
+        const queue = await listMetrics(reader, { calculation_changed: true });
+        expect(queue.items.some((item) => item.id === filed.metric)).toBe(
+          changed,
+        );
+        const answer = await search(reader, {
+          query: "net_sales",
+          kinds: ["metric"],
+        });
+        expect(
+          answer.items.find((hit) => hit.id === filed.metric)
+            ?.calculation_changed,
+        ).toBe(changed);
+      }
+      // A present-day PII rule can cover an old name that the live variant no longer has.
+      await s.tx.insert(piiRule).values({
+        kind: "measure",
+        table_name: "Sample table",
+        name: "Former measure",
+        pii: true,
+        set_by_kind: "person",
+        set_by_id: "curator",
+        set_via: "api",
+      });
+      const reader = s.as(person({ powerbi_dataset_ids: [filed.dataset] }));
+      expect(await getMetric(reader, filed.metric)).toMatchObject({
+        calculation_changed: false,
+        calculation_changes: [],
+      });
+      expect(
+        (await search(reader, { query: "net_sales", kinds: ["metric"] }))
+          .items[0],
+      ).toMatchObject({
+        id: filed.metric,
+        calculation_changed: false,
+      });
+    }));
+
   it("gives the outsider no hit from any dataset, and what is in none", () =>
     searchable({ provider: "openai" }, async (s) => {
       const [, region] = await s.tx

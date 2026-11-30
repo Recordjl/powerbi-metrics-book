@@ -70,7 +70,7 @@ export const readTools: readonly Tool[] = [
       }
       if (!input.name)
         throw new ServiceError("invalid", "Name the metric to read.");
-      const metric = await getMetric(context, input.name);
+      const metric = await getMetric(context, input.name, { summary: true });
       const json = JSON.stringify(metricDocument(metric));
       const revision = documentationRevision(json);
       if (input.revision && input.revision !== revision)
@@ -132,7 +132,7 @@ export const readTools: readonly Tool[] = [
         ),
     }),
     handler: async (context, { name }) =>
-      metricDetail(await getMetric(context, name)),
+      metricDetail(await getMetric(context, name, { summary: true })),
   }),
   defineTool({
     name: "get_variant",

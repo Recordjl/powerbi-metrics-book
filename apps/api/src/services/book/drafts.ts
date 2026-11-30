@@ -1,3 +1,4 @@
+import { calculationChanged } from "./calculation-review.js";
 import {
   and,
   asc,
@@ -165,6 +166,9 @@ export async function nextDrafts(
       name: metric.name,
       label: metric.label,
       trust_state: metric.trust_state,
+      calculation_changed: calculationChanged(db, metric.id, allowed, hides).as(
+        "calculation_changed",
+      ),
     })
     .from(metric)
     .where(
@@ -187,6 +191,7 @@ export async function nextDrafts(
         name: close.name,
         label: close.label,
         trust_state: close.trust_state,
+        calculation_changed: close.calculation_changed,
         similarity: score(close),
       },
     })

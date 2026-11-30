@@ -836,8 +836,9 @@ pbmb conventions validate FILE
 
 ## `pbmb curate`
 
-Print what an agent needs to start curating: who it runs as, the counts
-and the brief. Tell your agent: run `pbmb curate` and follow what it prints.
+Find calculation changes, open questions, documentation gaps, approvals
+and drafts, with the next command for each. Tell your agent: run
+`pbmb curate` and follow what it prints.
 
 It only reads, and it changes nothing in the book. It needs a person's own
 `pbmb login` with the curator role, and says what to do when either is
@@ -845,8 +846,12 @@ missing. The brief is the curate_metrics_book skill, so an agent without
 the skill installed reads the same words. --json holds it under `brief`.
 
 ```bash
-pbmb curate
+pbmb curate [OPTIONS]
 ```
+
+| Option | Takes | Default | What |
+| --- | --- | --- | --- |
+| `--attention-only`, `--no-attention-only` |   |   | Show the maintenance overview without the curation brief. |
 
 ## `pbmb datasets`
 
@@ -1368,6 +1373,8 @@ pbmb metrics list [OPTIONS]
 | `--workspace` | str |   | Only metrics with a variant in this workspace. |
 | `--app` | str |   | Only metrics in this Power BI app's datasets. |
 | `--custom` | str |   | Only metrics whose custom field matches, key=value. |
+| `--not-filed`, `--no-not-filed` |   |   | Only metrics with no category. |
+| `--calculation-changed`, `--no-calculation-changed` |   |   | Only metrics with calculations changed since review. |
 | `--limit` | int |   | At most this many. |
 | `--cursor` | str |   | The cursor the last page ended with. |
 
@@ -1461,12 +1468,16 @@ accepted answers.
 Use a variant's DAX instead of writing your own: `pbmb variants show <id>`.
 
 ```bash
-pbmb metrics show NAME
+pbmb metrics show [OPTIONS] NAME
 ```
 
 | Argument | Required | What |
 | --- | --- | --- |
 | `name` | yes |   |
+
+| Option | Takes | Default | What |
+| --- | --- | --- | --- |
+| `--calculation-cursor` | str |   | Read the next part of a long calculation comparison. |
 
 ### `pbmb metrics unfollow`
 
@@ -1538,12 +1549,16 @@ on fails; the sentence says which. A person approves it for
 human_verified: `pbmb metrics request-review`.
 
 ```bash
-pbmb metrics verify NAME
+pbmb metrics verify [OPTIONS] NAME
 ```
 
 | Argument | Required | What |
 | --- | --- | --- |
 | `name` | yes |   |
+
+| Option | Takes | Default | What |
+| --- | --- | --- | --- |
+| `--calculation-review-token` | str |   | The token from metrics show --json after reviewing the changed DAX. |
 
 ## `pbmb people`
 
@@ -1696,6 +1711,9 @@ pbmb questions list [OPTIONS]
 
 | Option | Takes | Default | What |
 | --- | --- | --- | --- |
+| `--kind` | str |   | Only questions or comments: question or comment. |
+| `--cursor` | str |   | The cursor at the end of the last page. |
+| `--limit` | int |   | Threads per page, up to 100. |
 | `--mine` |   |   | Only your own. |
 | `--status` | str |   | open, answered or archived. |
 | `--element` | str |   | Only about this element, written kind:id, such as metric:7c9e6679-7425-40de-944b-e07fc1f90ae7. |
@@ -2229,7 +2247,7 @@ pbmb usage report [OPTIONS]
 
 | Option | Takes | Default | What |
 | --- | --- | --- | --- |
-| `--since` | str |   | Start as an ISO time or days back, such as 30d. |
+| `--since` | str |   | Start as an ISO time or a relative period, such as 30d or 23h. |
 | `--until` | str |   | End as an ISO time; now if omitted. |
 | `--dataset` | str |   | Dataset name or id. |
 | `--limit` | int |   | Most rows per list, at most 100. |

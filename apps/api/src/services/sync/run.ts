@@ -1,3 +1,7 @@
+import {
+  initializeCalculationReviews,
+  refreshCalculationReviews,
+} from "../book/calculation-review.js";
 import { and, desc, eq, isNull, ne, notInArray } from "drizzle-orm";
 import { z } from "zod";
 import { chosenBySettings } from "./selection.js";
@@ -449,17 +453,28 @@ const jobParameters = z.union([
  * again is left alone, as the switch is how an admin stops a crafted model.
  */
 async function draftDatasetTurnedOn(deps: AppDeps, id: string): Promise<void> {
-  const [on] = await deps.db
-    .select({ id: powerbiDataset.id })
-    .from(powerbiDataset)
-    .where(
-      and(
-        eq(powerbiDataset.id, id),
-        eq(powerbiDataset.enabled, true),
-        isNull(powerbiDataset.removed_at),
-      ),
-    );
-  if (on === undefined) return;
+  const enabled = await deps.db.transaction(async (tx) => {
+    const [on] = await tx
+      .select({ id: powerbiDataset.id })
+      .from(powerbiDataset)
+      .where(
+        and(
+          eq(powerbiDataset.id, id),
+          eq(powerbiDataset.enabled, true),
+          isNull(powerbiDataset.removed_at),
+        ),
+      )
+      .for("update");
+    if (!on) return false;
+    await initializeCalculationReviews(tx, id);
+    await refreshCalculationReviews(tx, id);
+    await tx
+      .update(powerbiDataset)
+      .set({ calculation_review_pending: false })
+      .where(eq(powerbiDataset.id, id));
+    return true;
+  });
+  if (!enabled) return;
   const { failed } = await draftDatasets(deps, [id]);
   if (failed > 0) throw new Error(`The dataset ${id} could not be drafted.`);
 }

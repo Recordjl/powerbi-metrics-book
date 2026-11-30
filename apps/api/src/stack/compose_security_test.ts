@@ -390,7 +390,7 @@ describe("the rules fail when a boundary opens", () => {
     ],
     [
       "cerbos",
-      { image: "ghcr.io/cerbos/cerbos:0.57.0" },
+      { image: "ghcr.io/cerbos/cerbos:0.58.0" },
       "cerbos runs an image not pinned by digest",
     ],
     [

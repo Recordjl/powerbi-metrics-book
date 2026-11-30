@@ -9,6 +9,7 @@ import {
 import { createApp } from "./app.js";
 import { type ErrorKind, ServiceError } from "./errors.js";
 import { createLogger } from "./log.js";
+import { VERSION } from "./version.js";
 
 afterAll(closeTestPools);
 
@@ -31,7 +32,7 @@ describe("GET /health", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       ok: true,
-      version: "0.1.0",
+      version: VERSION,
       git_sha: "3b5aa24",
     });
   });

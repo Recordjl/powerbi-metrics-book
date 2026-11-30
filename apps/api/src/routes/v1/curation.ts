@@ -20,6 +20,7 @@ import {
   guid,
   refuse,
   removed,
+  calculationReviewQuery,
   serviceContext,
   stamp,
   text,
@@ -137,6 +138,7 @@ const Draft = z.object({
     anchor("metric").extend({
       label: z.string(),
       trust_state: z.enum(TRUST_STATES),
+      calculation_changed: z.boolean(),
       similarity: z.number(),
     }),
   ),
@@ -289,17 +291,22 @@ export function curationRoutes(deps: AppDeps): Hono<AppEnv> {
   );
 
   const verify = documented("Mark a metric agent_verified", Metric, {
-    errors: [400, 404],
+    errors: [400, 404, 409],
   });
   routes.post(
     "/metrics/:name/verify",
     verify.doc,
     credential,
+    validator("query", calculationReviewQuery, refuse),
     validator("param", name, refuse),
     async (c) =>
       verify.answer(
         c,
-        await metrics.verifyMetric(as(c), c.req.valid("param").name),
+        await metrics.verifyMetric(
+          as(c),
+          c.req.valid("param").name,
+          c.req.valid("query").calculation_review_token,
+        ),
       ),
   );
 

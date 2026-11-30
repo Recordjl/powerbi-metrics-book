@@ -11,6 +11,7 @@ const hit = (kind: "metric" | "term" | "dataset", name: string) => ({
   summary: `${name} summary`,
   dataset: null,
   trust_state: null,
+  calculation_changed: false,
   score: 1,
   match: "words" as const,
   path: [],

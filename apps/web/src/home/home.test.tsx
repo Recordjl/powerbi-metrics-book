@@ -541,12 +541,37 @@ const hit = (name: string): SearchHit => ({
   summary: "Money from sales",
   dataset: null,
   trust_state: null,
+  calculation_changed: false,
   score: 1,
   match: "meaning",
   path: [],
   icon: null,
   metric: null,
 });
+it.each([false, true])(
+  "autofocuses search only when the person has not focused another control (focused: %s)",
+  async (focused) => {
+    const media = vi.spyOn(window, "matchMedia").mockImplementation(
+      (query) =>
+        ({
+          matches: query === "(pointer: fine)",
+          media: query,
+        }) as MediaQueryList,
+    );
+    const button = document.body.appendChild(document.createElement("button"));
+    if (focused) button.focus();
+    const view = await mount(VIEWER, { autoOpen: false });
+    try {
+      const search = view.host.querySelector("input[type=search]");
+      expect(document.activeElement).toBe(focused ? button : search);
+    } finally {
+      view.close();
+      button.remove();
+      media.mockRestore();
+    }
+  },
+);
+
 it("moves through the results by key, and back to the box", async () => {
   const view = await mount(VIEWER, {
     autoOpen: false,

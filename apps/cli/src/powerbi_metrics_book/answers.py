@@ -119,6 +119,15 @@ def one_line(value: Json) -> str:
     return " ".join(text_of(value).split())
 
 
+CALCULATION_CHANGED = "Calculation changed since review"
+
+
+def show_calculation_status(row: dict[str, Json]) -> dict[str, Json]:
+    if row.get("calculation_changed") is True:
+        return {**row, "trust_state": CALCULATION_CHANGED}
+    return row
+
+
 def dax_block(expression: str, indent: str = "") -> str:
     """DAX from a model, every line indented between fixed lines that say what
     it is, so its text cannot pass for the CLI's own output."""

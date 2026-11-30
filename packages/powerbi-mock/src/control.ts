@@ -154,6 +154,44 @@ export function controlRoutes(state: MockState, outbox: Outbox): Hono {
     return c.body(null, 204);
   });
 
+  // Browser tests publish a temporary measure and remove it after the last scan.
+  // Keep these edits away from the permanent sample measures.
+  app.put("/datasets/:id/review-fixtures/:suffix", async (c) => {
+    const suffix = c.req.param("suffix");
+    const body = await readJsonObject(c);
+    if (
+      !/^[a-f0-9]{8}$/.test(suffix) ||
+      !body ||
+      !(body.expression === null || typeof body.expression === "string")
+    )
+      return refuse(
+        c,
+        400,
+        "A fixture suffix and nullable expression are required.",
+      );
+    const table = state.tenant.datasets.find(
+      (entry) => entry.id === c.req.param("id"),
+    )?.tables[0];
+    if (!table) return refuse(c, 404, "No table for the fixture.");
+    const name = `Review fixture ${suffix}`;
+    const existing = table.measures.find((entry) => entry.name === name);
+    if (body.expression === null) {
+      table.measures = table.measures.filter((entry) => entry.name !== name);
+    } else if (existing) {
+      existing.expression = body.expression;
+    } else {
+      table.measures.push({
+        name,
+        expression: body.expression,
+        description: null,
+        format_string: null,
+        hidden: false,
+        display_folder: null,
+      });
+    }
+    return c.body(null, 204);
+  });
+
   app.post("/reset", (c) => {
     state.reset();
     return c.body(null, 204);

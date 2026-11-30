@@ -140,7 +140,7 @@ test("an admin invites a person who sets, uses and resets a password @tenant", a
           const invited = await emailLink(
             page,
             email,
-            "Admin invited you to Power BI Metrics Book",
+            "Admin, Sample book reader invited you to Power BI Metrics Book",
           );
           expect(new URL(invited).pathname).toBe("/invite");
           expect(new URL(invited).searchParams.has("token")).toBe(false);

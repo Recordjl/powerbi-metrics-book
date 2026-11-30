@@ -2146,6 +2146,13 @@ Fields of the first answer:
 | `category` | Category or null | yes |   |
 | `owner` | text or null | yes |   |
 | `trust_state` | one of "draft", "agent_verified", "human_verified" | yes |   |
+| `calculation_changed` | true or false | yes |   |
+| `calculation_changes` | a list of an object | yes |   |
+| `calculation_review_token` | text | yes |   |
+| `calculation_next_cursor` | text | no |   |
+| `calculation_part` | a number | no |   |
+| `calculation_parts` | a number | no |   |
+| `calculation_more_changes` | true or false | no |   |
 | `verified_by` | text or null | yes |   |
 | `verified_by_name` | text or null | yes | The display name of whoever verified or approved it. Never an email. |
 | `verified_at` | text (date-time) or null | yes |   |
@@ -2320,6 +2327,7 @@ Who may call it: Any signed-in caller: a person in a browser or with `pbmb login
 | `name_contains` | query | text | no |   |
 | `category` | query | text | no |   |
 | `not_filed` | query | text | no |   |
+| `calculation_changed` | query | text | no |   |
 | `unit` | query | text | no |   |
 | `cursor` | query | text | no |   |
 | `limit` | query | text | no |   |
@@ -2416,6 +2424,13 @@ Fields of the first answer:
 | `category` | Category or null | yes |   |
 | `owner` | text or null | yes |   |
 | `trust_state` | one of "draft", "agent_verified", "human_verified" | yes |   |
+| `calculation_changed` | true or false | yes |   |
+| `calculation_changes` | a list of an object | yes |   |
+| `calculation_review_token` | text | yes |   |
+| `calculation_next_cursor` | text | no |   |
+| `calculation_part` | a number | no |   |
+| `calculation_parts` | a number | no |   |
+| `calculation_more_changes` | true or false | no |   |
 | `verified_by` | text or null | yes |   |
 | `verified_by_name` | text or null | yes | The display name of whoever verified or approved it. Never an email. |
 | `verified_at` | text (date-time) or null | yes |   |
@@ -2442,6 +2457,7 @@ Who may call it: A viewer; a curator; an admin; a service account with a grant; 
 
 | Parameter | In | Accepts | Required | What |
 | --- | --- | --- | --- | --- |
+| `calculation_cursor` | query | text | no |   |
 | `name` | path | text | yes |   |
 
 | Answer | Meaning | Shape |
@@ -2487,6 +2503,13 @@ Fields of the first answer:
 | `category` | Category or null | yes |   |
 | `owner` | text or null | yes |   |
 | `trust_state` | one of "draft", "agent_verified", "human_verified" | yes |   |
+| `calculation_changed` | true or false | yes |   |
+| `calculation_changes` | a list of an object | yes |   |
+| `calculation_review_token` | text | yes |   |
+| `calculation_next_cursor` | text | no |   |
+| `calculation_part` | a number | no |   |
+| `calculation_parts` | a number | no |   |
+| `calculation_more_changes` | true or false | no |   |
 | `verified_by` | text or null | yes |   |
 | `verified_by_name` | text or null | yes | The display name of whoever verified or approved it. Never an email. |
 | `verified_at` | text (date-time) or null | yes |   |
@@ -2560,6 +2583,13 @@ Fields of the first answer:
 | `category` | Category or null | yes |   |
 | `owner` | text or null | yes |   |
 | `trust_state` | one of "draft", "agent_verified", "human_verified" | yes |   |
+| `calculation_changed` | true or false | yes |   |
+| `calculation_changes` | a list of an object | yes |   |
+| `calculation_review_token` | text | yes |   |
+| `calculation_next_cursor` | text | no |   |
+| `calculation_part` | a number | no |   |
+| `calculation_parts` | a number | no |   |
+| `calculation_more_changes` | true or false | no |   |
 | `verified_by` | text or null | yes |   |
 | `verified_by_name` | text or null | yes | The display name of whoever verified or approved it. Never an email. |
 | `verified_at` | text (date-time) or null | yes |   |
@@ -2653,6 +2683,13 @@ Fields of the first answer:
 | `category` | Category or null | yes |   |
 | `owner` | text or null | yes |   |
 | `trust_state` | one of "draft", "agent_verified", "human_verified" | yes |   |
+| `calculation_changed` | true or false | yes |   |
+| `calculation_changes` | a list of an object | yes |   |
+| `calculation_review_token` | text | yes |   |
+| `calculation_next_cursor` | text | no |   |
+| `calculation_part` | a number | no |   |
+| `calculation_parts` | a number | no |   |
+| `calculation_more_changes` | true or false | no |   |
 | `verified_by` | text or null | yes |   |
 | `verified_by_name` | text or null | yes | The display name of whoever verified or approved it. Never an email. |
 | `verified_at` | text (date-time) or null | yes |   |
@@ -2679,6 +2716,7 @@ Who may call it: A curator; an admin; a curator signed in with `pbmb login`.
 
 | Parameter | In | Accepts | Required | What |
 | --- | --- | --- | --- | --- |
+| `calculation_review_token` | query | text | no |   |
 | `name` | path | text | yes |   |
 
 | Answer | Meaning | Shape |
@@ -2724,6 +2762,13 @@ Fields of the first answer:
 | `category` | Category or null | yes |   |
 | `owner` | text or null | yes |   |
 | `trust_state` | one of "draft", "agent_verified", "human_verified" | yes |   |
+| `calculation_changed` | true or false | yes |   |
+| `calculation_changes` | a list of an object | yes |   |
+| `calculation_review_token` | text | yes |   |
+| `calculation_next_cursor` | text | no |   |
+| `calculation_part` | a number | no |   |
+| `calculation_parts` | a number | no |   |
+| `calculation_more_changes` | true or false | no |   |
 | `verified_by` | text or null | yes |   |
 | `verified_by_name` | text or null | yes | The display name of whoever verified or approved it. Never an email. |
 | `verified_at` | text (date-time) or null | yes |   |
@@ -2740,7 +2785,7 @@ Fields of the first answer:
 | `other_variants` | a list of an object | yes |   |
 | `terms` | a list of an object | yes |   |
 
-Other answers: 400 The request is not valid; 401 Sign in first; 403 The caller's role or credential does not allow it; 404 No such thing, or none the caller may see.
+Other answers: 400 The request is not valid; 401 Sign in first; 403 The caller's role or credential does not allow it; 404 No such thing, or none the caller may see; 409 It conflicts with the book as it is.
 
 ### POST `/api/v1/metrics/{name}/dismiss`
 
@@ -2801,6 +2846,13 @@ Fields of the first answer:
 | `category` | Category or null | yes |   |
 | `owner` | text or null | yes |   |
 | `trust_state` | one of "draft", "agent_verified", "human_verified" | yes |   |
+| `calculation_changed` | true or false | yes |   |
+| `calculation_changes` | a list of an object | yes |   |
+| `calculation_review_token` | text | yes |   |
+| `calculation_next_cursor` | text | no |   |
+| `calculation_part` | a number | no |   |
+| `calculation_parts` | a number | no |   |
+| `calculation_more_changes` | true or false | no |   |
 | `verified_by` | text or null | yes |   |
 | `verified_by_name` | text or null | yes | The display name of whoever verified or approved it. Never an email. |
 | `verified_at` | text (date-time) or null | yes |   |
@@ -2865,6 +2917,7 @@ Who may call it: A curator; an admin.
 
 | Parameter | In | Accepts | Required | What |
 | --- | --- | --- | --- | --- |
+| `calculation_review_token` | query | text | no |   |
 | `name` | path | text | yes |   |
 
 | Answer | Meaning | Shape |
@@ -2910,6 +2963,13 @@ Fields of the first answer:
 | `category` | Category or null | yes |   |
 | `owner` | text or null | yes |   |
 | `trust_state` | one of "draft", "agent_verified", "human_verified" | yes |   |
+| `calculation_changed` | true or false | yes |   |
+| `calculation_changes` | a list of an object | yes |   |
+| `calculation_review_token` | text | yes |   |
+| `calculation_next_cursor` | text | no |   |
+| `calculation_part` | a number | no |   |
+| `calculation_parts` | a number | no |   |
+| `calculation_more_changes` | true or false | no |   |
 | `verified_by` | text or null | yes |   |
 | `verified_by_name` | text or null | yes | The display name of whoever verified or approved it. Never an email. |
 | `verified_at` | text (date-time) or null | yes |   |
@@ -2926,7 +2986,7 @@ Fields of the first answer:
 | `other_variants` | a list of an object | yes |   |
 | `terms` | a list of an object | yes |   |
 
-Other answers: 400 The request is not valid; 401 Sign in first; 403 The caller's role or credential does not allow it; 404 No such thing, or none the caller may see.
+Other answers: 400 The request is not valid; 401 Sign in first; 403 The caller's role or credential does not allow it; 404 No such thing, or none the caller may see; 409 It conflicts with the book as it is.
 
 ### GET `/api/v1/metrics/{name}/variants`
 
