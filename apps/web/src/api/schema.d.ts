@@ -522,6 +522,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/book/metric-checks": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Visible metrics failing convention checks, including each metric once with its failing rules */
+    get: operations["getApiV1BookMetricChecks"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/metrics/{name}/checks": {
     parameters: {
       query?: never;
@@ -989,6 +1006,23 @@ export interface paths {
     put?: never;
     /** Accept a reply as the answer */
     post: operations["postApiV1ThreadsByIdAccept"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/threads/{id}/review-answer": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Mark the current accepted answer reviewed for the definition */
+    post: operations["postApiV1ThreadsByIdReviewAnswer"];
     delete?: never;
     options?: never;
     head?: never;
@@ -2799,6 +2833,8 @@ export interface components {
       /** @enum {string} */
       status: "open" | "answered" | "archived";
       accepted_reply_id: string | null;
+      /** @description The current accepted reply when a curator has reviewed it for the definition. */
+      reviewed_reply_id?: string | null;
       /** @description Who accepted: the asker, the asker on their own reply, a curator, or someone else a policy allows. */
       accepted_by_role:
         ("asker" | "asker_own_reply" | "curator" | "other" | "unknown") | null;
@@ -5684,6 +5720,63 @@ export interface operations {
       };
       /** @description No such thing, or none the caller may see. */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  getApiV1BookMetricChecks: {
+    parameters: {
+      query?: {
+        limit?: number;
+        cursor?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Visible metrics failing convention checks, including each metric once with its failing rules */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            items: {
+              name: string;
+              rules: string[];
+            }[];
+            total: number;
+            next_cursor: string | null;
+          };
+        };
+      };
+      /** @description The request is not valid. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description Sign in first. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description The caller's role or credential does not allow it. */
+      403: {
         headers: {
           [name: string]: unknown;
         };
@@ -8704,6 +8797,7 @@ export interface operations {
         element_id?: string;
         kind?: "question" | "comment";
         status?: "open" | "answered" | "archived";
+        needs_review?: "true" | "false";
         mine?: "true" | "false";
         text?: string;
         cursor?: string;
@@ -8730,6 +8824,8 @@ export interface operations {
               /** @enum {string} */
               status: "open" | "answered" | "archived";
               accepted_reply_id: string | null;
+              /** @description The current accepted reply when a curator has reviewed it for the definition. */
+              reviewed_reply_id?: string | null;
               /** @description Who accepted: the asker, the asker on their own reply, a curator, or someone else a policy allows. */
               accepted_by_role:
                 | (
@@ -8927,6 +9023,8 @@ export interface operations {
             /** @enum {string} */
             status: "open" | "answered" | "archived";
             accepted_reply_id: string | null;
+            /** @description The current accepted reply when a curator has reviewed it for the definition. */
+            reviewed_reply_id?: string | null;
             /** @description Who accepted: the asker, the asker on their own reply, a curator, or someone else a policy allows. */
             accepted_by_role:
               | ("asker" | "asker_own_reply" | "curator" | "other" | "unknown")
@@ -9252,6 +9350,80 @@ export interface operations {
     };
     responses: {
       /** @description Accept a reply as the answer */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Thread"];
+        };
+      };
+      /** @description The request is not valid. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description Sign in first. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description The caller's role or credential does not allow it. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description No such thing, or none the caller may see. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description It conflicts with the book as it is. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  postApiV1ThreadsByIdReviewAnswer: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          /** Format: uuid */
+          reply_id: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Mark the current accepted answer reviewed for the definition */
       200: {
         headers: {
           [name: string]: unknown;
@@ -10953,6 +11125,7 @@ export interface operations {
               | "thread.created"
               | "thread.replied"
               | "thread.answered"
+              | "thread.answer_reviewed"
               | "thread.archived"
               | "sync.finished"
               | "sync.failed";

@@ -54,6 +54,7 @@ import {
   unlinkColumn,
   updateTerm,
 } from "./terms.js";
+import { metricIssues } from "./whole-book-checks.js";
 import { getVariant, listVariants, moveVariant } from "./variants.js";
 
 /*
@@ -377,6 +378,28 @@ describe("a viewer without pii_reader", () => {
         "'Sales'[Order date]",
         "[CHANNEL]",
       ]);
+    }));
+
+  it("leaves a hidden base variant out of convention checks and the curator's issue list", () =>
+    rolledBack(async (tx) => {
+      await filed(tx);
+      for (const principal of [curator, withRole(curator)]) {
+        const context = asPerson(principal, { db: tx });
+        const visible = (await metricIssues(context)).items.find(
+          ({ name }) => name === "pii_hidden_test",
+        );
+        const checks = (await metricChecks(context, "pii_hidden_test"))
+          .filter(({ passed }) => !passed)
+          .map(({ rule }) => rule);
+        expect(visible?.rules ?? []).toEqual(checks);
+        expect(checks.includes("metric_base_variant")).toBe(
+          principal === curator,
+        );
+      }
+      const invisible = asPerson(withRole(reaching({}, "curator")), { db: tx });
+      expect(
+        (await metricIssues(invisible)).items.map(({ name }) => name),
+      ).not.toContain("pii_hidden_test");
     }));
 
   it("gets get_metric without the PII base variant, the shifted count and the PII selection columns", () =>
@@ -1023,6 +1046,24 @@ describe("a metric whose every variant is PII", () => {
       const curating = asPerson(withRole(curator), { db: tx });
       await updateMetric(curating, hidden, { label: "Zorblax hidden" });
       await updateMetric(curating, shown, { label: "Zorblax shown" });
+      const visibleIssues = async (principal: Principal) => {
+        const issues = await metricIssues(asPerson(principal, { db: tx }));
+        const rules =
+          issues.items.find(({ name }) => name === "zorblax_shown_test")
+            ?.rules ?? [];
+        return {
+          total: issues.total,
+          sharesLabel: rules.includes("metric_fields.not_the_same_as"),
+        };
+      };
+      const wideIssues = await visibleIssues(withRole(curator));
+      expect(wideIssues.sharesLabel).toBe(true);
+      for (const principal of [curator, withRole(reaching({}, "curator"))]) {
+        expect(await visibleIssues(principal)).toEqual({
+          total: wideIssues.total - 1,
+          sharesLabel: false,
+        });
+      }
       const answers = async (principal: Principal) => {
         const context = asPerson(principal, { db: tx });
         const refusal: unknown = await verifyMetric(context, shown).catch(

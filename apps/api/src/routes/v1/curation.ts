@@ -5,6 +5,7 @@ import type { AppEnv } from "../../app.js";
 import type { AppDeps } from "../../context.js";
 import { COMPARISONS, TRUST_STATES } from "../../db/schema/book.js";
 import * as categories from "../../services/book/categories.js";
+import { metricIssues } from "../../services/book/whole-book-checks.js";
 import { setDocs } from "../../services/book/docs.js";
 import { ICON_KINDS, setIcon } from "../../services/book/icons.js";
 import { nextDrafts } from "../../services/book/drafts.js";
@@ -340,6 +341,33 @@ export function curationRoutes(deps: AppDeps): Hono<AppEnv> {
       await metrics.deleteMetric(as(c), c.req.valid("param").name);
       return drop.answer(c);
     },
+  );
+
+  const issues = documented(
+    "Visible metrics failing convention checks, including each metric once with its failing rules",
+    z.object({
+      items: z.array(
+        z.object({ name: z.string(), rules: z.array(z.string()) }),
+      ),
+      total: z.number().int(),
+      next_cursor: z.string().nullable(),
+    }),
+    { errors: [400, 403] },
+  );
+  routes.get(
+    "/book/metric-checks",
+    issues.doc,
+    credential,
+    validator(
+      "query",
+      z.strictObject({
+        limit: z.coerce.number().int().min(1).max(500).optional(),
+        cursor: text.optional(),
+      }),
+      refuse,
+    ),
+    async (c) =>
+      issues.answer(c, await metricIssues(as(c), c.req.valid("query"))),
   );
 
   const checks = documented(

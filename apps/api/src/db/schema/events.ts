@@ -28,6 +28,7 @@ export const EVENT_KINDS = [
   "thread.created",
   "thread.replied",
   "thread.answered",
+  "thread.answer_reviewed",
   "thread.archived",
   "sync.finished",
   "sync.failed",
@@ -60,7 +61,7 @@ export const event = pgTable(
     index("event_kind_id_idx").on(t.kind, t.id),
     check(
       "event_kind_check",
-      sql`${t.kind} in ('metric.created', 'metric.changed', 'metric.verified', 'metric.approved', 'draft.created', 'variant.moved', 'term.changed', 'conventions.changed', 'thread.created', 'thread.replied', 'thread.answered', 'thread.archived', 'sync.finished', 'sync.failed')`,
+      sql`${t.kind} in ('metric.created', 'metric.changed', 'metric.verified', 'metric.approved', 'draft.created', 'variant.moved', 'term.changed', 'conventions.changed', 'thread.created', 'thread.replied', 'thread.answered', 'thread.answer_reviewed', 'thread.archived', 'sync.finished', 'sync.failed')`,
     ),
     check(
       "event_principal_kind_check",

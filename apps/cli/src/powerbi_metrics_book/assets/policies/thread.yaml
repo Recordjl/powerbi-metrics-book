@@ -13,6 +13,6 @@ resourcePolicy:
       effect: EFFECT_ALLOW
       derivedRoles: [thread_author]
 
-    - actions: [accept, archive]
+    - actions: [accept, review_answer, archive]
       effect: EFFECT_ALLOW
       roles: [curator, admin]

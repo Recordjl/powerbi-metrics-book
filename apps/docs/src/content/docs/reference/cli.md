@@ -1334,6 +1334,16 @@ pbmb metrics history NAME
 | --- | --- | --- |
 | `name` | yes |   |
 
+### `pbmb metrics issues`
+
+List visible metrics that fail convention checks and their failing rules.
+
+Run pbmb metrics check NAME for the explanation of each rule.
+
+```bash
+pbmb metrics issues
+```
+
 ### `pbmb metrics link`
 
 Describe how two metrics move together: same, opposite or depends.
@@ -1714,6 +1724,7 @@ pbmb questions list [OPTIONS]
 | `--kind` | str |   | Only questions or comments: question or comment. |
 | `--cursor` | str |   | The cursor at the end of the last page. |
 | `--limit` | int |   | Threads per page, up to 100. |
+| `--needs-review` |   |   | Accepted answers still awaiting definition review. |
 | `--mine` |   |   | Only your own. |
 | `--status` | str |   | open, answered or archived. |
 | `--element` | str |   | Only about this element, written kind:id, such as metric:7c9e6679-7425-40de-944b-e07fc1f90ae7. |
@@ -1733,6 +1744,24 @@ pbmb questions reply [OPTIONS] THREAD
 | Option | Takes | Default | What |
 | --- | --- | --- | --- |
 | `--body` | str |   | Plain text or Markdown. |
+
+### `pbmb questions review-answer`
+
+Mark an accepted answer reviewed for the definition.
+
+Curators can record this after updating the definition or deciding it needs
+no change.
+
+Use `pbmb questions show THREAD` to read the accepted reply and find its id.
+
+```bash
+pbmb questions review-answer THREAD REPLY
+```
+
+| Argument | Required | What |
+| --- | --- | --- |
+| `THREAD` | yes |   |
+| `REPLY` | yes |   |
 
 ### `pbmb questions show`
 

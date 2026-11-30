@@ -79,6 +79,12 @@ def list_threads(
     limit: Annotated[
         int | None, typer.Option(help="Threads per page, up to 100.")
     ] = None,
+    needs_review: Annotated[
+        bool,
+        typer.Option(
+            "--needs-review", help="Accepted answers still awaiting definition review."
+        ),
+    ] = False,
     mine: Annotated[bool, typer.Option("--mine", help="Only your own.")] = False,
     status: Annotated[
         str | None, typer.Option(help="open, answered or archived.")
@@ -106,12 +112,13 @@ def list_threads(
         "GET",
         "/threads",
         "the threads",
-        render=render_page(THREAD_COLUMNS),
+        render=render_page(["id", "title"] if needs_review else THREAD_COLUMNS),
         query=query_of(
             kind=kind,
             cursor=cursor,
             limit=limit,
             mine=True if mine else None,
+            needs_review=True if needs_review else None,
             status=status,
             element_kind=element_kind,
             element_id=element_id,
@@ -199,6 +206,32 @@ def accept(
         json_output,
         "POST",
         api_path("threads", thread_id, "accept"),
+        "the question",
+        body={"reply_id": reply_id},
+    )
+
+
+@app.command("review-answer")
+def review_answer(
+    context: typer.Context,
+    thread_id: ThreadId,
+    reply_id: Annotated[
+        str, typer.Argument(metavar="REPLY", help="The accepted reply you reviewed.")
+    ],
+    json_output: JsonOption = False,
+) -> None:
+    """Mark an accepted answer reviewed for the definition.
+
+    Curators can record this after updating the definition or deciding it needs
+    no change.
+
+    Use `pbmb questions show THREAD` to read the accepted reply and find its id.
+    """
+    show_object(
+        context,
+        json_output,
+        "POST",
+        api_path("threads", thread_id, "review-answer"),
         "the question",
         body={"reply_id": reply_id},
     )

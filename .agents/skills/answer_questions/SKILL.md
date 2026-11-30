@@ -52,6 +52,8 @@ MCP: `accept_reply`. Archiving a thread (`pbmb questions archive`) hides it; do 
 
 ## 4. An answer that changes a definition
 
+Use `pbmb questions list --needs-review` to find accepted answers awaiting a definition check. Open each with `pbmb questions show <thread_id>` and read the accepted reply. If the deployment lacks review tracking, `pbmb questions list --kind question --status answered` shows all accepted answers.
+
 If the answer shows the book is wrong or incomplete (a definition, the grain, a missing alias, a `not_the_same_as`), the fix is a curation change, so follow `curate_metrics_book` for it:
 
 1. Show the person the field, its old text and your new text.
@@ -59,5 +61,7 @@ If the answer shows the book is wrong or incomplete (a definition, the grain, a 
 3. Run `pbmb metrics check <name>`; if it passes, `pbmb metrics verify <name>`.
 4. A change through a token moves a verified metric back to `draft` or `agent_verified`. Say so, and `pbmb metrics request-review <name>` so a person approves it again.
 5. Reply in the thread with what changed, then accept it as in step 3.
+
+After checking the definition and applying any agreed edit, record the review with `pbmb questions review-answer <thread_id> <accepted_reply_id>`. This also covers an answer already reflected in the definition. The answer stays attached to the element. If another reply has since been accepted, read it before marking it reviewed.
 
 A merge, a rename or a delete is never a side effect of answering a question. Stop and ask the person first, as `curate_metrics_book` says.

@@ -60,6 +60,15 @@ def book(**me: Json) -> Handler:
                     "next_cursor": "next",
                 },
             )
+        if request.url.path == "/api/v1/book/metric-checks":
+            return json_response(
+                200,
+                {
+                    "items": [{"name": "orders", "rules": ["metric_name_generated"]}],
+                    "total": 8,
+                    "next_cursor": "orders",
+                },
+            )
         if request.url.path == "/api/v1/docs/checks":
             return json_response(
                 200,
@@ -121,14 +130,19 @@ def test_attention_lists_bounded_work_with_a_way_to_find_every_item(
     assert attention["documentation"]["count"] == 5
     assert "Sales / Orders / Order id" in attention["documentation"]["examples"]
     assert attention["open_questions"]["more"] is True
-    assert attention["accepted_answers"]["status"] == "reference"
-    assert attention["metric_checks"]["command"] == "pbmb metrics check --all"
+    assert attention["accepted_answers"]["status"] == "needs_attention"
+    assert "--needs-review" in attention["accepted_answers"]["command"]
+    assert attention["metric_checks"]["command"] == "pbmb metrics issues"
+    assert attention["metric_checks"]["count"] == 8
+    assert attention["metric_checks"]["examples"] == ["orders"]
     assert attention["drafts"]["command"] == "pbmb metrics list --trust-state draft"
     assert attention["unfiled"]["command"] == "pbmb metrics list --not-filed"
     assert "raw search" not in result.stdout
     for req in seen:
         if req.url.path == "/api/v1/threads":
             assert req.url.params["kind"] == "question"
+            if req.url.params["status"] == "answered":
+                assert req.url.params["needs_review"] == "true"
         assert req.method == "GET"
 
     short = run("curate", "--attention-only")
@@ -137,10 +151,40 @@ def test_attention_lists_bounded_work_with_a_way_to_find_every_item(
     assert "pbmb docs check" in short.stdout
 
 
+def test_metric_issues_follows_the_suggested_command_through_the_last_page(
+    serve: Serve,
+) -> None:
+    def page(req: httpx.Request) -> httpx.Response:
+        assert req.url.path == "/api/v1/book/metric-checks"
+        first = "cursor" not in req.url.params
+        return json_response(
+            200,
+            {
+                "items": [
+                    {
+                        "name": "orders" if first else "visits",
+                        "rules": ["metric_name_generated"],
+                    }
+                ],
+                "total": 2,
+                "next_cursor": "orders" if first else None,
+            },
+        )
+
+    seen = serve(page)
+    result = run("metrics", "issues")
+    assert result.exit_code == 0, result.stderr
+    assert "orders: metric_name_generated" in result.stdout
+    assert "visits: metric_name_generated" in result.stdout
+    assert len(seen) == 2
+
+
 def test_optional_sources_distinguish_unavailable_and_disabled(serve: Serve) -> None:
     def restricted(req: httpx.Request) -> httpx.Response:
         if req.url.path == "/api/v1/threads":
             pytest.fail("Disabled questions must not be read")
+        if req.url.path == "/api/v1/book/metric-checks":
+            return api_error(404, "not_found", "Unknown route.")
         if req.url.path == "/api/v1/docs/checks":
             return api_error(403, "refused", "You cannot read these checks.")
         return book(questions=False, usage={"capture": False, "retention_days": 180})(
@@ -152,6 +196,8 @@ def test_optional_sources_distinguish_unavailable_and_disabled(serve: Serve) -> 
     assert result.exit_code == 0
     groups = {row["key"]: row for row in json.loads(result.stdout)["attention"]}
     assert groups["open_questions"]["status"] == "disabled"
+    assert groups["metric_checks"]["status"] == "unavailable"
+    assert groups["metric_checks"]["command"] == "pbmb metrics check --all"
     assert groups["documentation"]["status"] == "unavailable"
     assert groups["documentation"]["count"] is None
     assert "capture is off" in groups["usage"]["note"]
@@ -330,3 +376,20 @@ def test_every_command_and_flag_in_the_brief_is_real() -> None:
         for token in tokens:
             if token.startswith("--"):
                 assert token in flags, words
+
+
+def test_older_deployment_without_answer_review_still_shows_open_questions(
+    serve: Serve,
+) -> None:
+    def older(request: httpx.Request) -> httpx.Response:
+        if "needs_review" in request.url.params:
+            return api_error(400, "invalid", "Unknown parameter")
+        return book()(request)
+
+    serve(older)
+    result = run("curate", "--attention-only", "--json")
+    assert result.exit_code == 0, result.stderr
+    groups = {row["key"]: row for row in json.loads(result.stdout)["attention"]}
+    assert groups["accepted_answers"]["status"] == "unavailable"
+    assert "--needs-review" not in groups["accepted_answers"]["command"]
+    assert groups["open_questions"]["status"] == "needs_attention"

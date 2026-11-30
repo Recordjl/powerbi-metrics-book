@@ -326,7 +326,10 @@ async function checksOf(
             ),
           )
           .orderBy(asc(metric.label));
-  const [bases] = await liveVariants(db, eq(metric.id, row.id));
+  const [bases] = await liveVariants(
+    db,
+    and(eq(metric.id, row.id), allowed, unlessPii(hidesPii)),
+  );
   const termNames = row.primary_dimensions.length
     ? await db.select({ name: term.name }).from(term)
     : [];

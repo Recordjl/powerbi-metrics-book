@@ -35,6 +35,10 @@ const Filters = z.strictObject({
   element_id: guid.optional(),
   kind: z.enum(THREAD_KINDS).optional(),
   status: z.enum(THREAD_STATUSES).optional(),
+  needs_review: z
+    .enum(["true", "false"])
+    .transform((v) => v === "true")
+    .optional(),
   mine: z
     .enum(["true", "false"])
     .transform((v) => v === "true")
@@ -168,6 +172,30 @@ export function threadsRoutes(deps: AppDeps): Hono<AppEnv> {
       accept.answer(
         c,
         await threads.acceptReply(
+          as(c),
+          c.req.valid("param").id,
+          c.req.valid("json").reply_id,
+        ),
+      ),
+  );
+
+  const review = documented(
+    "Mark the current accepted answer reviewed for the definition",
+    Thread,
+    {
+      errors: [400, 403, 404, 409],
+    },
+  );
+  routes.post(
+    "/threads/:id/review-answer",
+    review.doc,
+    credential,
+    validator("param", id, refuse),
+    validator("json", z.strictObject({ reply_id: guid }), refuse),
+    async (c) =>
+      review.answer(
+        c,
+        await threads.reviewAnswer(
           as(c),
           c.req.valid("param").id,
           c.req.valid("json").reply_id,

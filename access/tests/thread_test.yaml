@@ -19,7 +19,7 @@ tests:
           service_account_named_like_a_person,
         ]
       resources: [thread]
-      actions: [create, reply, upvote, accept, archive]
+      actions: [create, reply, upvote, accept, review_answer, archive]
     expected:
       - principals:
           [
@@ -38,4 +38,4 @@ tests:
         actions: { accept: EFFECT_ALLOW }
       - principals: [curator, admin]
         resource: thread
-        actions: { archive: EFFECT_ALLOW }
+        actions: { archive: EFFECT_ALLOW, review_answer: EFFECT_ALLOW }

@@ -20,8 +20,8 @@ from powerbi_metrics_book.answers import (
     string_field,
     text_or_none,
 )
-from powerbi_metrics_book.calls import every_metric, show_done, show_object
-from powerbi_metrics_book.client import Json, Query, api_path
+from powerbi_metrics_book.calls import every_metric, every_page, show_done, show_object
+from powerbi_metrics_book.client import ApiError, Json, Query, api_path
 from powerbi_metrics_book.output import JsonOption, open_session
 from powerbi_metrics_book.tables import line, print_fields, print_table, render_page
 
@@ -661,6 +661,36 @@ def history(
                 console, objects_of(changes, "the changes"), HISTORY_COLUMNS
             ),
         )
+
+
+@app.command("issues")
+def issues(context: typer.Context, json_output: JsonOption = False) -> None:
+    """List visible metrics that fail convention checks and their failing rules.
+
+    Run pbmb metrics check NAME for the explanation of each rule.
+    """
+    with open_session(context, json_output) as session:
+        items = [
+            item
+            for page in every_page(
+                session.client, "/book/metric-checks", {"limit": 500}, "metric checks"
+            )
+            for item in objects_in(page, "items")
+        ]
+
+        def render(console: Console) -> None:
+            if not items:
+                line(console, "All visible metrics pass their convention checks.")
+            for item in items:
+                rules = item.get("rules")
+                if not isinstance(rules, list):
+                    raise ApiError(
+                        "upstream", "The api did not list the failing rules.", 200
+                    )
+                failed = ", ".join(one_line(rule) for rule in rules)
+                line(console, f"{one_line(item['name'])}: {failed}")
+
+        session.emit({"items": list(items), "total": len(items)}, render)
 
 
 @app.command("check")
