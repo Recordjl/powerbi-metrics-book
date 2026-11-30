@@ -97,7 +97,8 @@ def _show_metric(console: Console, metric: dict[str, Json]) -> None:
         if metric.get("calculation_part"):
             line(
                 console,
-                f"DAX part {metric['calculation_part']} of {metric['calculation_parts']}",
+                f"DAX part {metric['calculation_part']} "
+                f"of {metric['calculation_parts']}",
             )
         for change in objects_in(metric, "calculation_changes"):
             name = one_line(change.get("measure_name"))

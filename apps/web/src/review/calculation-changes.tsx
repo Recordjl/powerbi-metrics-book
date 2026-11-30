@@ -47,7 +47,7 @@ export function CalculationChanges({ metric }: { metric: Metric }) {
             <span className="font-medium">{change.measure_name}</span>
             <span className="ml-2 text-ink-2">{change.dataset_name}</span>
           </summary>
-          <div className="grid gap-3 px-3 pb-3 xl:grid-cols-2">
+          <div className="grid gap-3 px-3 pb-3 xl:grid-cols-2 [&_pre]:whitespace-pre-wrap [&_pre]:wrap-anywhere">
             <Expression
               heading="At last review"
               label={`reviewed DAX for ${change.measure_name}`}

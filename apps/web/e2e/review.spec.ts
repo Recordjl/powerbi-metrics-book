@@ -159,6 +159,15 @@ test.describe("a calculation review", () => {
         )
         .toBe(200);
       await send("PATCH", draft, { name });
+      await send("PATCH", path, {
+        tier: "diagnostic",
+        importance: "medium",
+        direction: "neither",
+        use_for: "Count completed review checks.",
+        dont_use_for: "Deciding whether a check passed.",
+        decisions: "Decide whether more checks are needed.",
+        owner_team: "Operations",
+      });
       await describe(
         page.context(),
         name,
