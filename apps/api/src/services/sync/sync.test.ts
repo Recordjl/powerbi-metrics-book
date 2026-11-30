@@ -331,6 +331,24 @@ describe("runSync", () => {
       source.expression = reviewed;
       await sync();
       expect(await readChanges()).toEqual([]);
+      const dataset = datasetNamed(tenant, SALES).id;
+      const enabled = (value: boolean) =>
+        tx
+          .update(powerbiDataset)
+          .set({ enabled: value })
+          .where(eq(powerbiDataset.id, dataset));
+      await enabled(false);
+      source.expression = "456";
+      await sync();
+      expect(await readChanges()).toEqual([]);
+      await enabled(true);
+      await sync();
+      expect(await readChanges()).toContainEqual(
+        expect.objectContaining({
+          reviewed_expression: reviewed,
+          current_expression: "456",
+        }),
+      );
     });
   });
 

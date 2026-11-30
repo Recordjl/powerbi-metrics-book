@@ -1462,12 +1462,16 @@ accepted answers.
 Use a variant's DAX instead of writing your own: `pbmb variants show <id>`.
 
 ```bash
-pbmb metrics show NAME
+pbmb metrics show [OPTIONS] NAME
 ```
 
 | Argument | Required | What |
 | --- | --- | --- |
 | `name` | yes |   |
+
+| Option | Takes | Default | What |
+| --- | --- | --- | --- |
+| `--calculation-cursor` | str |   | Read the next part of a long calculation comparison. |
 
 ### `pbmb metrics unfollow`
 

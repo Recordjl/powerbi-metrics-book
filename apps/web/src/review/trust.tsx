@@ -122,7 +122,11 @@ export function Approve({ metric, me }: { metric: Metric; me: Me }) {
       )}
       <Button
         primary
-        disabled={failing.length > 0 || approving.isPending}
+        disabled={
+          failing.length > 0 ||
+          approving.isPending ||
+          Boolean(metric.calculation_next_cursor)
+        }
         onClick={() => {
           approving.mutate();
         }}

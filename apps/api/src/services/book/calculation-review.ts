@@ -31,14 +31,8 @@ import { ServiceError } from "../../errors.js";
 import { unlessPii } from "../mirror/read.js";
 import { piiMeasure, piiMeasureNamed } from "../pii/rules.js";
 
-type Calculation = typeof calculation.$inferSelect;
 type Filing = { metric_id: string; variant_id: string; measure_id: string };
-type Source = {
-  id: string;
-  name: string;
-  table: string;
-  expression: string | null;
-};
+type Reading = { dependencies: string[]; fingerprint: string | null };
 
 const variantMeasure = eq(metricVariant.measure_id, powerbiMeasure.id);
 const measureDataset = eq(powerbiMeasure.dataset_id, powerbiDataset.id);
@@ -46,150 +40,6 @@ const sameFiling = and(
   eq(calculation.variant_id, metricVariant.id),
   eq(calculation.metric_id, metricVariant.metric_id),
 );
-
-/** Resolve only the dependency trees of reviewed variants, sharing parsed DAX
- * between them. Visiting a measure once per tree also bounds cycles and diamonds. */
-async function sourcesIn(db: Db, datasetId: string) {
-  const rows = await db
-    .select({
-      id: powerbiMeasure.id,
-      name: powerbiMeasure.name,
-      expression: powerbiMeasure.expression,
-      table: powerbiTable.name,
-    })
-    .from(powerbiMeasure)
-    .innerJoin(powerbiTable, eq(powerbiTable.id, powerbiMeasure.table_id))
-    .where(
-      and(
-        eq(powerbiMeasure.dataset_id, datasetId),
-        isNull(powerbiMeasure.removed_at),
-      ),
-    );
-  const names = dax.measureMap(rows);
-  const byId = new Map(rows.map((row) => [row.id, row]));
-  const refs = new Map<string, Source[]>();
-  function dependencies(source: Source): Source[] {
-    const known = refs.get(source.id);
-    if (known) return known;
-    let referenced: string[] = [];
-    if (
-      source.expression !== null &&
-      dax.tooLongToRead(source.expression) === null
-    ) {
-      try {
-        referenced = dax.referencedMeasures(source.expression, names);
-      } catch (error) {
-        if (!(error instanceof dax.DaxSyntaxError)) throw error;
-      }
-    }
-    const result = referenced.flatMap((name) => {
-      const id = names.get(name.toLowerCase())?.id;
-      const row = id === undefined ? undefined : byId.get(id);
-      return row === undefined ? [] : [row];
-    });
-    refs.set(source.id, result);
-    return result;
-  }
-  return (root: string) => {
-    const found = new Map<string, Source>();
-    const first = byId.get(root);
-    if (first) found.set(root, first);
-    for (const source of found.values()) {
-      for (const used of dependencies(source)) found.set(used.id, used);
-    }
-    return found;
-  };
-}
-
-function canonical(expression: string | null) {
-  if (expression === null || dax.tooLongToRead(expression) !== null)
-    return expression;
-  try {
-    return dax.normalize(expression);
-  } catch (error) {
-    if (!(error instanceof dax.DaxSyntaxError)) throw error;
-    return expression;
-  }
-}
-
-function state(
-  filing: Filing,
-  sourceId: string,
-  current: Source | undefined,
-  reviewed?: Calculation,
-): Calculation {
-  const current_name = current?.name ?? null;
-  const current_table = current?.table ?? null;
-  const current_expression = current?.expression ?? null;
-  const reviewed_name = reviewed?.reviewed_name ?? null;
-  const reviewed_table = reviewed?.reviewed_table ?? null;
-  const reviewed_expression = reviewed?.reviewed_expression ?? null;
-  return {
-    metric_id: filing.metric_id,
-    variant_id: filing.variant_id,
-    source_id: sourceId,
-    reviewed_name,
-    reviewed_table,
-    reviewed_expression,
-    current_name,
-    current_table,
-    current_expression,
-    changed:
-      (current_name === null) !== (reviewed_name === null) ||
-      (current_expression !== reviewed_expression &&
-        canonical(current_expression) !== canonical(reviewed_expression)),
-  };
-}
-
-const baseline = (row: Calculation): Calculation => ({
-  ...row,
-  reviewed_name: row.current_name,
-  reviewed_table: row.current_table,
-  reviewed_expression: row.current_expression,
-  changed: false,
-});
-
-async function writeRows(db: Db, rows: Calculation[]) {
-  for (let at = 0; at < rows.length; at += 500) {
-    await db
-      .insert(calculation)
-      .values(rows.slice(at, at + 500))
-      .onConflictDoUpdate({
-        target: [calculation.variant_id, calculation.source_id],
-        set: {
-          metric_id: sql`excluded.metric_id`,
-          reviewed_name: sql`excluded.reviewed_name`,
-          reviewed_table: sql`excluded.reviewed_table`,
-          reviewed_expression: sql`excluded.reviewed_expression`,
-          current_name: sql`excluded.current_name`,
-          current_table: sql`excluded.current_table`,
-          current_expression: sql`excluded.current_expression`,
-          changed: sql`excluded.changed`,
-        },
-      });
-  }
-}
-
-async function initialize(db: Db, datasetId: string, filings: Filing[]) {
-  if (!filings.length) return;
-  const tree = await sourcesIn(db, datasetId);
-  for (const filing of filings) {
-    // A mapping explicitly moved to a different metric starts a new review history.
-    await db
-      .delete(calculation)
-      .where(
-        and(
-          eq(calculation.variant_id, filing.variant_id),
-          ne(calculation.metric_id, filing.metric_id),
-        ),
-      );
-    const rows = Array.from(tree(filing.measure_id).values(), (source) =>
-      baseline(state(filing, source.id, source)),
-    );
-    await writeRows(db, rows);
-  }
-}
-
 const filingColumns = {
   variant_id: metricVariant.id,
   measure_id: metricVariant.measure_id,
@@ -203,8 +53,188 @@ const hasBaseline = (db: Db) =>
       .where(sameFiling),
   );
 
-/** Called before replacing a successful scan's mirror. This gives pre-upgrade
- * and newly curated mappings the last available DAX as a starting point. */
+/** Keep the dataset's name index, never its DAX. Read at most eight parseable
+ * expressions at once; long expressions are fingerprinted inside Postgres.
+ * Shared dependencies reuse compact readings up to the cache budget. */
+async function sourceTrees(db: Db, datasetId: string) {
+  const columns = {
+    id: powerbiMeasure.id,
+    name: powerbiMeasure.name,
+    table: powerbiTable.name,
+  };
+  const rows = await db
+    .select(columns)
+    .from(powerbiMeasure)
+    .innerJoin(powerbiTable, eq(powerbiTable.id, powerbiMeasure.table_id))
+    .where(
+      and(
+        eq(powerbiMeasure.dataset_id, datasetId),
+        isNull(powerbiMeasure.removed_at),
+      ),
+    );
+  const names = dax.measureMap(rows);
+  const live = new Set(rows.map((row) => row.id));
+  const cache = new Map<string, Reading>();
+  let cachedSize = 0;
+
+  async function read(ids: string[]) {
+    const result = new Map<string, Reading>();
+    const expr = powerbiMeasure.expression;
+    // The parser's limit is in UTF-16 code units. The SQL cut bounds what
+    // crosses the wire, and tooLongToRead covers supplementary characters.
+    const short = sql`length(${expr}) <= ${dax.MAX_DAX_CHARS}`;
+    const measures = await db
+      .select({
+        id: powerbiMeasure.id,
+        expression: sql<string | null>`case when ${short} then ${expr} end`,
+        oversized: sql<
+          string | null
+        >`case when not (${short}) then encode(sha256(convert_to(${expr}, 'UTF8')), 'hex') end`,
+      })
+      .from(powerbiMeasure)
+      .where(inArray(powerbiMeasure.id, ids));
+    for (const { id, expression, oversized } of measures) {
+      let normalized = expression;
+      let dependencies: string[] = [];
+      if (expression !== null && !dax.tooLongToRead(expression)) {
+        try {
+          dependencies = dax
+            .referencedMeasures(expression, names)
+            .flatMap((name) => {
+              const dep = names.get(name.toLowerCase());
+              return dep ? [dep.id] : [];
+            });
+          normalized = dax.normalize(expression);
+        } catch (error) {
+          if (!(error instanceof dax.DaxSyntaxError)) throw error;
+        }
+      }
+      // Two hashes keep formatting out of the drift flag while binding a review
+      // cursor to precisely the DAX it displays. Neither hash needs to be
+      // recomputed for every mapping of a shared dependency on each read.
+      const hash = (text: string) =>
+        createHash("sha256").update(text).digest("hex");
+      const raw = oversized ?? (expression === null ? null : hash(expression));
+      const semantic =
+        normalized === expression || normalized === null
+          ? raw
+          : hash(normalized);
+      const fingerprint = raw === null ? null : `${semantic}:${raw}`;
+      const value = { fingerprint, dependencies };
+      result.set(id, value);
+      const size = 1 + dependencies.length;
+      if (cachedSize + size > 50_000) {
+        cache.clear();
+        cachedSize = 0;
+      }
+      if (size <= 50_000) {
+        cache.set(id, value);
+        cachedSize += size;
+      }
+    }
+    return result;
+  }
+  return async (root: string) => {
+    const found = new Map<string, string | null>();
+    const pending = new Set(live.has(root) ? [root] : []);
+    while (pending.size) {
+      const ids: string[] = [];
+      for (const id of pending) {
+        ids.push(id);
+        pending.delete(id);
+        if (ids.length === 8) break;
+      }
+      const missing = ids.filter((id) => !cache.has(id));
+      const readings = new Map(ids.map((id) => [id, cache.get(id)]));
+      if (missing.length)
+        for (const [id, value] of await read(missing)) readings.set(id, value);
+      for (const [id, value] of readings) {
+        if (!value) continue;
+        found.set(id, value.fingerprint);
+        for (const dep of value.dependencies)
+          if (!found.has(dep) && !readings.has(dep)) pending.add(dep);
+      }
+    }
+    return found;
+  };
+}
+
+/** Write copies from the mirror inside Postgres. Only IDs and normalized
+ * fingerprints cross the process boundary, including when many mappings
+ * share the same long dependency. */
+async function recordTree(
+  db: Db,
+  f: Filing,
+  tree: Map<string, string | null>,
+  initial: boolean,
+) {
+  const ids = [...tree.keys()];
+  const input = sql`unnest(${sql.param(ids)}::uuid[], ${sql.param([...tree.values()])}::text[]) as input(id, fingerprint)`;
+  if (initial) {
+    await db
+      .delete(calculation)
+      .where(
+        and(
+          eq(calculation.variant_id, f.variant_id),
+          ne(calculation.metric_id, f.metric_id),
+        ),
+      );
+  }
+  await db.execute(sql`
+    insert into metric_calculation as c
+      (metric_id, variant_id, source_id, reviewed_name, reviewed_table, reviewed_expression, reviewed_fingerprint,
+       current_name, current_table, current_expression, current_fingerprint, changed)
+    select ${f.metric_id}::uuid, ${f.variant_id}::uuid, m.id,
+      case when ${initial} then m.name end, case when ${initial} then t.name end,
+      case when ${initial} then m.expression end, case when ${initial} then input.fingerprint end,
+      m.name, t.name, m.expression, input.fingerprint, not ${initial}
+    from ${input}
+    join powerbi_measure m on m.id = input.id
+    join powerbi_table t on t.id = m.table_id
+    on conflict (variant_id,source_id) do update set
+      current_name = excluded.current_name, current_table = excluded.current_table,
+      current_expression = excluded.current_expression, current_fingerprint = excluded.current_fingerprint,
+      changed = c.reviewed_name is null or split_part(c.reviewed_fingerprint, ':', 1)
+        is distinct from split_part(excluded.current_fingerprint, ':', 1)
+    where (c.current_name, c.current_table, c.current_expression)
+      is distinct from (excluded.current_name, excluded.current_table, excluded.current_expression)
+  `);
+  if (initial) return;
+  const absent = and(
+    eq(calculation.variant_id, f.variant_id),
+    sql`not (${calculation.source_id} = any(${sql.param(ids)}::uuid[]))`,
+  );
+  // A confirmed absent root keeps a row; it is the reviewed state against
+  // which a later scan must compare its return.
+  await db
+    .delete(calculation)
+    .where(
+      and(
+        absent,
+        isNull(calculation.reviewed_name),
+        ne(calculation.source_id, f.measure_id),
+      ),
+    );
+  await db
+    .update(calculation)
+    .set({
+      current_name: null,
+      current_table: null,
+      current_expression: null,
+      current_fingerprint: null,
+      changed: sql`${calculation.reviewed_name} is not null`,
+    })
+    .where(and(absent, isNotNull(calculation.current_name)));
+}
+
+async function initialize(db: Db, datasetId: string, filings: Filing[]) {
+  if (!filings.length) return;
+  const tree = await sourceTrees(db, datasetId);
+  for (const filing of filings)
+    await recordTree(db, filing, await tree(filing.measure_id), true);
+}
+
+/** Capture the last mirrored DAX before the scan changes it. */
 export async function initializeCalculationReviews(db: Db, datasetId: string) {
   const filings = await db
     .select(filingColumns)
@@ -226,53 +256,16 @@ export async function initializeCalculationReviews(db: Db, datasetId: string) {
   await initialize(db, datasetId, filings);
 }
 
-/** The scan owns the dataset lock. Recompute against the reviewed version,
- * so repeated scans preserve the original DAX and a full revert clears the flag. */
 export async function refreshCalculationReviews(db: Db, datasetId: string) {
-  const rows = await db
-    .select({ filing: filingColumns, row: calculation })
-    .from(calculation)
-    .innerJoin(metricVariant, sameFiling)
+  const filings = await db
+    .select(filingColumns)
+    .from(metricVariant)
     .innerJoin(powerbiMeasure, variantMeasure)
-    .where(eq(powerbiMeasure.dataset_id, datasetId));
-  if (!rows.length) return;
-  const tree = await sourcesIn(db, datasetId);
-  const byVariant = Map.groupBy(rows, (item) => item.filing.variant_id);
-  for (const items of byVariant.values()) {
-    const first = items[0];
-    if (!first) continue;
-    const { filing } = first;
-    const current = tree(filing.measure_id);
-    const before = new Map(items.map(({ row }) => [row.source_id, row]));
-    const removed: string[] = [];
-    const changed: Calculation[] = [];
-    for (const id of new Set([...before.keys(), ...current.keys()])) {
-      const was = before.get(id);
-      const source = current.get(id);
-      if (was?.reviewed_name === null && source === undefined) {
-        removed.push(id);
-        continue;
-      }
-      if (
-        was &&
-        was.current_expression === (source?.expression ?? null) &&
-        was.current_name === (source?.name ?? null) &&
-        was.current_table === (source?.table ?? null)
-      )
-        continue;
-      changed.push(state(filing, id, source, was));
-    }
-    if (removed.length)
-      await db
-        .delete(calculation)
-        .where(
-          and(
-            eq(calculation.variant_id, filing.variant_id),
-            inArray(calculation.source_id, removed),
-          ),
-        );
-    await writeRows(db, changed);
-  }
+    .where(and(eq(powerbiMeasure.dataset_id, datasetId), hasBaseline(db)));
+  if (!filings.length) return;
+  const tree = await sourceTrees(db, datasetId);
+  for (const filing of filings)
+    await recordTree(db, filing, await tree(filing.measure_id), false);
 }
 
 function visibleChanges(
@@ -317,11 +310,6 @@ function visibleChanges(
     .select({
       variant_id: calculation.variant_id,
       source_id: calculation.source_id,
-      dataset_id: powerbiDataset.id,
-      dataset_name: powerbiDataset.name,
-      measure_name: sql<string>`coalesce(${calculation.current_name}, ${calculation.reviewed_name})`,
-      reviewed_expression: calculation.reviewed_expression,
-      current_expression: calculation.current_expression,
     })
     .from(calculation)
     .innerJoin(metricVariant, sameFiling)
@@ -340,20 +328,91 @@ export function calculationChanged(
   return sql<boolean>`${exists(visibleChanges(db, metricId, allowed, hidesPii))}`;
 }
 
-async function reviewRows(
+const BATCH = 8;
+const PART = 32768;
+/** A group is the exact before/after pair for one source. A dependency reached
+ * by a hundred filed variants has one comparison and one bounded DAX slice. */
+const pair = sql`encode(sha256(convert_to(jsonb_build_array(c.reviewed_name,c.current_name,
+  coalesce(split_part(c.reviewed_fingerprint, ':', 2), encode(sha256(convert_to(c.reviewed_expression,'UTF8')), 'hex')),
+  coalesce(split_part(c.current_fingerprint, ':', 2), encode(sha256(convert_to(c.current_expression,'UTF8')), 'hex')))::text, 'UTF8')),'hex')`;
+
+type Comparison = {
+  source_id: string;
+  version: string;
+  membership: string;
+  measure_name: string;
+  dataset_name: string;
+  dataset_id: string;
+  parts: number;
+  reviewed_expression: string | null;
+  current_expression: string | null;
+};
+
+function cursorPart(cursor?: string) {
+  if (!cursor) return { part: 0, revision: undefined };
+  const match = /^([a-f0-9]{64})\.([1-9][0-9]{0,5})$/.exec(cursor);
+  // PostgreSQL limits a text value to one GiB. Reject offsets outside that range before slicing.
+  if (!match || Number(match[2]) > 32767)
+    throw new ServiceError("invalid", "Invalid calculation review cursor.");
+  return { part: Number(match[2]), revision: match[1] };
+}
+
+async function reviewBatch(
   db: Db,
   metricId: string,
   allowed: SQL,
   hidesPii: boolean,
+  part: number,
+  withText: boolean,
 ) {
-  const rows = await visibleChanges(db, metricId, allowed, hidesPii).orderBy(
-    asc(calculation.variant_id),
-    asc(calculation.source_id),
-  );
-  const token = createHash("sha256")
-    .update(JSON.stringify([metricId, rows]))
+  const visible = visibleChanges(db, metricId, allowed, hidesPii);
+  const slice = (column: SQL) =>
+    withText
+      ? sql`substring(${column} from ${part * PART + 1}::integer for ${PART}::integer)`
+      : sql`null::text`;
+  const result = await db.execute<Comparison>(sql`
+    with versions as (
+      select c.variant_id,c.source_id,${pair} as version
+      from (${visible}) visible join metric_calculation c using(variant_id,source_id)
+    ), groups as (
+      select source_id,version,min(variant_id::text)::uuid as representative,
+        sum(hashtextextended(variant_id::text,0)::numeric)::text as membership
+      from versions group by source_id,version order by source_id,version limit ${BATCH + 1}
+    )
+    select g.source_id, g.version, g.membership,
+      coalesce(c.current_name,c.reviewed_name) as measure_name,
+      d.name as dataset_name, d.id as dataset_id,
+      greatest(1,ceil(greatest(length(c.reviewed_expression),length(c.current_expression))::numeric / ${PART})::integer) as parts,
+      ${slice(sql`c.reviewed_expression`)} as reviewed_expression,
+      ${slice(sql`c.current_expression`)} as current_expression
+    from groups g join metric_calculation c on c.variant_id=g.representative and c.source_id=g.source_id
+    join powerbi_measure m on m.id=g.source_id join powerbi_dataset d on d.id=m.dataset_id
+    order by g.source_id,g.version`);
+  const groups = result.rows.slice(0, BATCH);
+  const maxParts = Math.max(1, ...groups.map((r) => r.parts));
+  const revision = createHash("sha256")
+    .update(
+      JSON.stringify([
+        metricId,
+        groups.map((r) => [
+          r.source_id,
+          r.version,
+          r.membership,
+          r.dataset_name,
+        ]),
+      ]),
+    )
     .digest("hex");
-  return { rows, token };
+  const token = createHash("sha256")
+    .update("confirm:" + revision)
+    .digest("hex");
+  return {
+    groups,
+    more: result.rows.length > BATCH,
+    maxParts,
+    revision,
+    token,
+  };
 }
 
 export async function calculationReview(
@@ -361,34 +420,57 @@ export async function calculationReview(
   metricId: string,
   allowed: SQL,
   hidesPii: boolean,
+  options: { summary?: boolean; cursor?: string } = {},
 ) {
-  const { rows, token } = await reviewRows(db, metricId, allowed, hidesPii);
-  const distinct = new Map(
-    rows.map(
+  if (options.summary) {
+    const [row] = await db
+      .select({ changed: calculationChanged(db, metricId, allowed, hidesPii) })
+      .from(metric)
+      .where(eq(metric.id, metricId));
+    return {
+      calculation_changed: row?.changed ?? false,
+      calculation_changes: [],
+      calculation_review_token: "",
+    };
+  }
+  const { part, revision } = cursorPart(options.cursor);
+  const batch = await reviewBatch(db, metricId, allowed, hidesPii, part, true);
+  if ((revision && revision !== batch.revision) || part >= batch.maxParts)
+    throw staleReview();
+  const next = part + 1 < batch.maxParts;
+  return {
+    calculation_changed: batch.groups.length > 0,
+    calculation_changes: batch.groups.map(
       ({
-        source_id,
         dataset_id,
         dataset_name,
         measure_name,
         reviewed_expression,
         current_expression,
-      }) => {
-        const row = {
-          dataset_id,
-          dataset_name,
-          measure_name,
-          reviewed_expression,
-          current_expression,
-        };
-        return [JSON.stringify([source_id, row]), row];
-      },
+      }) => ({
+        dataset_id,
+        dataset_name,
+        measure_name,
+        reviewed_expression,
+        current_expression,
+      }),
     ),
-  );
-  return {
-    calculation_changes: [...distinct.values()],
-    calculation_review_token: token,
+    calculation_review_token: next ? "" : batch.token,
+    ...(next
+      ? { calculation_next_cursor: batch.revision + "." + String(part + 1) }
+      : {}),
+    ...(batch.maxParts > 1
+      ? { calculation_part: part + 1, calculation_parts: batch.maxParts }
+      : {}),
+    ...(batch.more ? { calculation_more_changes: true } : {}),
   };
 }
+
+const staleReview = () =>
+  new ServiceError(
+    "conflict",
+    "The calculation review has changed. Read the metric again before confirming its calculations.",
+  );
 
 /** Serialize the first snapshot and subsequent acknowledgments with the scan
  * that owns the dataset's mirror. An unrelated edit never clears a change. */
@@ -434,10 +516,7 @@ export async function startCalculationReview(
     .from(metricVariant)
     .where(
       and(
-        inArray(
-          metricVariant.id,
-          filings.map((f) => f.variant_id),
-        ),
+        sql`${metricVariant.id} = any(${sql.param(filings.map((f) => f.variant_id))}::uuid[])`,
         not(hasBaseline(db)),
       ),
     );
@@ -458,36 +537,34 @@ export async function confirmCalculations(
   expected?: string,
 ) {
   await startCalculationReview(db, metricId, allowed, hidesPii);
-  const { rows, token } = await reviewRows(db, metricId, allowed, hidesPii);
-  if ((rows.length > 0 || expected !== undefined) && token !== expected) {
-    throw new ServiceError(
-      "conflict",
-      "The calculation review has changed. Read the metric again before confirming its calculations.",
-    );
-  }
-  for (const [variantId, changes] of Map.groupBy(
-    rows,
-    (row) => row.variant_id,
-  )) {
-    const matches = and(
-      eq(calculation.variant_id, variantId),
-      inArray(
-        calculation.source_id,
-        changes.map((row) => row.source_id),
-      ),
-    );
-    await db
-      .delete(calculation)
-      .where(and(matches, isNull(calculation.current_name)));
-    await db
-      .update(calculation)
-      .set({
-        reviewed_name: sql`${calculation.current_name}`,
-        reviewed_table: sql`${calculation.current_table}`,
-        reviewed_expression: sql`${calculation.current_expression}`,
-        changed: false,
-      })
-      .where(matches);
-  }
-  return rows.length > 0;
+  const batch = await reviewBatch(db, metricId, allowed, hidesPii, 0, false);
+  if (
+    (batch.groups.length || expected !== undefined) &&
+    batch.token !== expected
+  )
+    throw staleReview();
+  if (!batch.groups.length) return false;
+  const visible = visibleChanges(db, metricId, allowed, hidesPii);
+  const groups = batch.groups.map(({ source_id, version }) => ({
+    source_id,
+    version,
+  }));
+  const matches = sql`with matched as materialized (
+    select c.variant_id,c.source_id,v.measure_id
+    from (${visible}) a join metric_calculation c using(variant_id,source_id)
+    join metric_variant v on v.id=c.variant_id
+    join jsonb_to_recordset(${JSON.stringify(groups)}::jsonb) as g(source_id uuid,version text)
+      on g.source_id=c.source_id and g.version=${pair}
+  )`;
+  // Retain confirmed absent roots. Other departed dependencies have finished
+  // their review and no longer belong to the reviewed tree.
+  await db.execute(sql`${matches}, cleared as (
+    delete from metric_calculation c using matched m where c.variant_id=m.variant_id and c.source_id=m.source_id
+      and c.current_name is null and c.source_id <> m.measure_id
+    )
+    update metric_calculation c set reviewed_name=c.current_name,reviewed_table=c.current_table,
+      reviewed_expression=c.current_expression,reviewed_fingerprint=c.current_fingerprint,changed=false
+    from matched m where c.variant_id=m.variant_id and c.source_id=m.source_id
+      and (c.current_name is not null or c.source_id=m.measure_id)`);
+  return true;
 }

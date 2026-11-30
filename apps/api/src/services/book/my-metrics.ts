@@ -59,7 +59,7 @@ export async function myMetrics(
     .limit(limit + 1);
   const items = [];
   for (const row of rows.slice(0, limit)) {
-    const documentation = await getMetric(context, row.id);
+    const documentation = await getMetric(context, row.id, { summary: true });
     const values = [];
     let note: string | null = null;
     if (options.with_values) {

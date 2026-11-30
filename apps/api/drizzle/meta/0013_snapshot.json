@@ -1,5 +1,5 @@
 {
-  "id": "f61ec96e-c1d2-4f71-9c9a-bb836463ba73",
+  "id": "ba65d2f8-617b-407f-b77d-cc0e353f5edd",
   "prevId": "db8a9393-1e3c-4f76-94fb-d06be1499dbb",
   "version": "7",
   "dialect": "postgresql",
@@ -936,6 +936,13 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "calculation_review_pending": {
+          "name": "calculation_review_pending",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "enabled": {
           "name": "enabled",
@@ -2691,6 +2698,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "reviewed_fingerprint": {
+          "name": "reviewed_fingerprint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "current_name": {
           "name": "current_name",
           "type": "text",
@@ -2705,6 +2718,12 @@
         },
         "current_expression": {
           "name": "current_expression",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "current_fingerprint": {
+          "name": "current_fingerprint",
           "type": "text",
           "primaryKey": false,
           "notNull": false

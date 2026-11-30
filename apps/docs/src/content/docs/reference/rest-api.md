@@ -2149,6 +2149,10 @@ Fields of the first answer:
 | `calculation_changed` | true or false | yes |   |
 | `calculation_changes` | a list of an object | yes |   |
 | `calculation_review_token` | text | yes |   |
+| `calculation_next_cursor` | text | no |   |
+| `calculation_part` | a number | no |   |
+| `calculation_parts` | a number | no |   |
+| `calculation_more_changes` | true or false | no |   |
 | `verified_by` | text or null | yes |   |
 | `verified_by_name` | text or null | yes | The display name of whoever verified or approved it. Never an email. |
 | `verified_at` | text (date-time) or null | yes |   |
@@ -2423,6 +2427,10 @@ Fields of the first answer:
 | `calculation_changed` | true or false | yes |   |
 | `calculation_changes` | a list of an object | yes |   |
 | `calculation_review_token` | text | yes |   |
+| `calculation_next_cursor` | text | no |   |
+| `calculation_part` | a number | no |   |
+| `calculation_parts` | a number | no |   |
+| `calculation_more_changes` | true or false | no |   |
 | `verified_by` | text or null | yes |   |
 | `verified_by_name` | text or null | yes | The display name of whoever verified or approved it. Never an email. |
 | `verified_at` | text (date-time) or null | yes |   |
@@ -2449,6 +2457,7 @@ Who may call it: A viewer; a curator; an admin; a service account with a grant; 
 
 | Parameter | In | Accepts | Required | What |
 | --- | --- | --- | --- | --- |
+| `calculation_cursor` | query | text | no |   |
 | `name` | path | text | yes |   |
 
 | Answer | Meaning | Shape |
@@ -2497,6 +2506,10 @@ Fields of the first answer:
 | `calculation_changed` | true or false | yes |   |
 | `calculation_changes` | a list of an object | yes |   |
 | `calculation_review_token` | text | yes |   |
+| `calculation_next_cursor` | text | no |   |
+| `calculation_part` | a number | no |   |
+| `calculation_parts` | a number | no |   |
+| `calculation_more_changes` | true or false | no |   |
 | `verified_by` | text or null | yes |   |
 | `verified_by_name` | text or null | yes | The display name of whoever verified or approved it. Never an email. |
 | `verified_at` | text (date-time) or null | yes |   |
@@ -2573,6 +2586,10 @@ Fields of the first answer:
 | `calculation_changed` | true or false | yes |   |
 | `calculation_changes` | a list of an object | yes |   |
 | `calculation_review_token` | text | yes |   |
+| `calculation_next_cursor` | text | no |   |
+| `calculation_part` | a number | no |   |
+| `calculation_parts` | a number | no |   |
+| `calculation_more_changes` | true or false | no |   |
 | `verified_by` | text or null | yes |   |
 | `verified_by_name` | text or null | yes | The display name of whoever verified or approved it. Never an email. |
 | `verified_at` | text (date-time) or null | yes |   |
@@ -2669,6 +2686,10 @@ Fields of the first answer:
 | `calculation_changed` | true or false | yes |   |
 | `calculation_changes` | a list of an object | yes |   |
 | `calculation_review_token` | text | yes |   |
+| `calculation_next_cursor` | text | no |   |
+| `calculation_part` | a number | no |   |
+| `calculation_parts` | a number | no |   |
+| `calculation_more_changes` | true or false | no |   |
 | `verified_by` | text or null | yes |   |
 | `verified_by_name` | text or null | yes | The display name of whoever verified or approved it. Never an email. |
 | `verified_at` | text (date-time) or null | yes |   |
@@ -2744,6 +2765,10 @@ Fields of the first answer:
 | `calculation_changed` | true or false | yes |   |
 | `calculation_changes` | a list of an object | yes |   |
 | `calculation_review_token` | text | yes |   |
+| `calculation_next_cursor` | text | no |   |
+| `calculation_part` | a number | no |   |
+| `calculation_parts` | a number | no |   |
+| `calculation_more_changes` | true or false | no |   |
 | `verified_by` | text or null | yes |   |
 | `verified_by_name` | text or null | yes | The display name of whoever verified or approved it. Never an email. |
 | `verified_at` | text (date-time) or null | yes |   |
@@ -2824,6 +2849,10 @@ Fields of the first answer:
 | `calculation_changed` | true or false | yes |   |
 | `calculation_changes` | a list of an object | yes |   |
 | `calculation_review_token` | text | yes |   |
+| `calculation_next_cursor` | text | no |   |
+| `calculation_part` | a number | no |   |
+| `calculation_parts` | a number | no |   |
+| `calculation_more_changes` | true or false | no |   |
 | `verified_by` | text or null | yes |   |
 | `verified_by_name` | text or null | yes | The display name of whoever verified or approved it. Never an email. |
 | `verified_at` | text (date-time) or null | yes |   |
@@ -2937,6 +2966,10 @@ Fields of the first answer:
 | `calculation_changed` | true or false | yes |   |
 | `calculation_changes` | a list of an object | yes |   |
 | `calculation_review_token` | text | yes |   |
+| `calculation_next_cursor` | text | no |   |
+| `calculation_part` | a number | no |   |
+| `calculation_parts` | a number | no |   |
+| `calculation_more_changes` | true or false | no |   |
 | `verified_by` | text or null | yes |   |
 | `verified_by_name` | text or null | yes | The display name of whoever verified or approved it. Never an email. |
 | `verified_at` | text (date-time) or null | yes |   |

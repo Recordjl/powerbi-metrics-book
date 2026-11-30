@@ -303,9 +303,11 @@ export const metricCalculation = pgTable(
     reviewed_name: text("reviewed_name"),
     reviewed_table: text("reviewed_table"),
     reviewed_expression: text("reviewed_expression"),
+    reviewed_fingerprint: text("reviewed_fingerprint"),
     current_name: text("current_name"),
     current_table: text("current_table"),
     current_expression: text("current_expression"),
+    current_fingerprint: text("current_fingerprint"),
     changed: boolean("changed").notNull(),
   },
   (t) => [

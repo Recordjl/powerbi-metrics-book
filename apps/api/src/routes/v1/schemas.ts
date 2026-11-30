@@ -179,6 +179,10 @@ export const Metric = z
       }),
     ),
     calculation_review_token: z.string(),
+    calculation_next_cursor: z.string().optional(),
+    calculation_part: z.number().optional(),
+    calculation_parts: z.number().optional(),
+    calculation_more_changes: z.boolean().optional(),
     verified_by: z.string().nullable(),
     verified_by_name: z
       .string()
@@ -241,6 +245,10 @@ export const Metric = z
 export const MetricDocument = Metric.omit({
   calculation_changes: true,
   calculation_review_token: true,
+  calculation_next_cursor: true,
+  calculation_parts: true,
+  calculation_part: true,
+  calculation_more_changes: true,
   base_variants: true,
   other_variants: true,
   failing_checks: true,

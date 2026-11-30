@@ -129,6 +129,9 @@ export const powerbiDataset = pgTable(
     }),
     relationships_read_at: timestamptz("relationships_read_at"),
     schema_changed_at: timestamptz("schema_changed_at"),
+    calculation_review_pending: boolean("calculation_review_pending")
+      .notNull()
+      .default(false),
     /** Off hides the dataset from everyone. New datasets start as powerbi.datasets.new says. */
     enabled: boolean("enabled").notNull().default(true),
     created_date: timestamptz("created_date"),

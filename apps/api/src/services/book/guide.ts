@@ -286,7 +286,7 @@ export async function exportBook(
   let markdown: string;
   let id: string;
   if (reference !== undefined) {
-    const row = await getMetric(context, reference);
+    const row = await getMetric(context, reference, { summary: true });
     id = row.id;
     markdown = metricMarkdown(row);
   } else {

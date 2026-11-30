@@ -115,52 +115,66 @@ test.describe("a calculation review", () => {
   test("reconfirms a mapping after a scan finds changed DAX @tenant", async ({
     page,
   }) => {
-    test.setTimeout(180_000);
+    test.setTimeout(600_000);
     const send = apiOf(page.context());
-    const name = await verifiedMetric(page.context());
+    const suffix = randomBytes(4).toString("hex");
+    const name = `number_of_review_checks_${suffix}`;
     const path = `/metrics/${name}`;
-    await send("POST", `${path}/approve`);
-    const metric = (await send("GET", path)) as {
-      base_variants: {
-        id: string;
-        dataset: { id: string };
-        measure: { name: string };
-      }[];
+    const source = (await send("GET", `/metrics/${SAMPLE_METRIC}`)) as {
+      base_variants: { dataset: { id: string; name: string } }[];
     };
-    const base = metric.base_variants[0];
-    if (!base) throw new Error("The verified metric needs a base measure.");
-    const variant = (await send("GET", `/variants/${base.id}`)) as {
-      expression: string;
-    };
-    const original = variant.expression;
-    expect(original).toEqual(expect.any(String));
+    const dataset = source.base_variants.find(
+      (v) => v.dataset.name === SALES,
+    )?.dataset;
+    if (!dataset) throw new Error("The Orders metric needs its Sales variant.");
+    const original = `COUNTROWS('Sales lines') + ${String(parseInt(suffix, 16))}`;
     const changed = `(${original}) + 7`;
     const mock = new URL(devStackUrl());
     mock.port = String(Number(mock.port) + 1);
-    mock.pathname = `/_mock/datasets/${base.dataset.id}/measure-expression`;
-    const publish = async (expression: string) => {
-      const edit = await page.request.patch(mock.toString(), {
-        data: { name: base.measure.name, expression },
+    mock.pathname = `/_mock/datasets/${dataset.id}/review-fixtures/${suffix}`;
+    const publish = async (expression: string | null) => {
+      const edit = await page.request.put(mock.toString(), {
+        data: { expression },
       });
       expect(edit.status()).toBe(204);
-      await send("POST", "/admin/sync", { kind: "full" });
       await expect
         .poll(
           async () => {
-            const current = (await send("GET", `/variants/${base.id}`)) as {
-              expression: string;
-            };
-            return current.expression;
+            const job = (await send("POST", "/admin/sync", {
+              kind: "full",
+            })) as { queued: boolean };
+            return job.queued;
           },
-          { timeout: 60_000 },
+          { timeout: 120_000, intervals: [1000, 2000] },
         )
-        .toBe(expression);
+        .toBe(true);
     };
     try {
+      await publish(original);
+      const draft = `/metrics/review_fixture_${suffix}`;
+      await expect
+        .poll(
+          async () => (await page.request.get(`/api/v1${draft}`)).status(),
+          { timeout: 180_000, intervals: [1000, 2000] },
+        )
+        .toBe(200);
+      await send("PATCH", draft, { name });
+      await describe(
+        page.context(),
+        name,
+        suffix,
+        "How many checks a review ran.",
+      );
+      const approved = (await send("POST", `${path}/approve`)) as {
+        base_variants: { id: string; measure: { name: string } }[];
+      };
+      const base = approved.base_variants[0];
+      if (!base) throw new Error("The review fixture needs its base variant.");
       await publish(changed);
       await expect
         .poll(async () => (await send("GET", path)) as object, {
-          timeout: 30_000,
+          timeout: 180_000,
+          intervals: [1000, 2000],
         })
         .toMatchObject({
           calculation_changed: true,
@@ -197,7 +211,7 @@ test.describe("a calculation review", () => {
         ]),
       });
     } finally {
-      await publish(original);
+      await publish(null);
     }
   });
 });

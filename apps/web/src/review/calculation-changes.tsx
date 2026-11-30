@@ -1,7 +1,17 @@
 import { CodePanel } from "./code-panel";
-import type { Metric } from "./queries";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Button } from "../admin/layout/ui";
+import { metricQuery, readMetricPart, type Metric } from "./queries";
 
 export function CalculationChanges({ metric }: { metric: Metric }) {
+  const client = useQueryClient();
+  const next = useMutation({
+    mutationFn: (cursor: string) => readMetricPart(metric.name, cursor),
+    onSuccess: (updated) =>
+      client.setQueryData(metricQuery(metric.name).queryKey, updated),
+    onError: () =>
+      client.invalidateQueries({ queryKey: metricQuery(metric.name).queryKey }),
+  });
   if (!metric.calculation_changed) return null;
   return (
     <section
@@ -14,6 +24,16 @@ export function CalculationChanges({ metric }: { metric: Metric }) {
       >
         Calculation changes
       </h2>
+      {metric.calculation_part !== undefined && (
+        <p className="text-ui text-ink-2">
+          DAX part {metric.calculation_part} of {metric.calculation_parts}
+        </p>
+      )}
+      {metric.calculation_more_changes && (
+        <p className="text-ui text-ink-2">
+          More changes will appear after you confirm this group.
+        </p>
+      )}
       {metric.calculation_changes.length === 0 && (
         <p className="text-ui text-ink-2">
           The DAX comparison is unavailable with your model access.
@@ -43,6 +63,22 @@ export function CalculationChanges({ metric }: { metric: Metric }) {
           </div>
         </details>
       ))}
+      {metric.calculation_next_cursor && (
+        <Button
+          disabled={next.isPending}
+          onClick={() => {
+            if (metric.calculation_next_cursor)
+              next.mutate(metric.calculation_next_cursor);
+          }}
+        >
+          Read next DAX part
+        </Button>
+      )}
+      {next.error && (
+        <p role="alert" className="text-ui text-ink">
+          {next.error.message}
+        </p>
+      )}
     </section>
   );
 }

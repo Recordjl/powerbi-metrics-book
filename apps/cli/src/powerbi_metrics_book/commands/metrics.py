@@ -94,6 +94,11 @@ def _show_metric(console: Console, metric: dict[str, Json]) -> None:
     )
     if metric.get("calculation_changed") is True:
         line(console, f"\n{CALCULATION_CHANGED}")
+        if metric.get("calculation_part"):
+            line(
+                console,
+                f"DAX part {metric['calculation_part']} of {metric['calculation_parts']}",
+            )
         for change in objects_in(metric, "calculation_changes"):
             name = one_line(change.get("measure_name"))
             dataset = one_line(change.get("dataset_name"))
@@ -107,6 +112,11 @@ def _show_metric(console: Console, metric: dict[str, Json]) -> None:
                     line(console, f"    {label}\n{dax_block(expression, '    ')}")
                 else:
                     line(console, f"    {label}: DAX unavailable")
+        cursor = metric.get("calculation_next_cursor")
+        if cursor:
+            line(console, f"Read the next DAX part with --calculation-cursor {cursor}")
+        if metric.get("calculation_more_changes"):
+            line(console, "More changes will appear after you confirm this group.")
     failing = objects_in(metric, "failing_checks")
     if failing:
         line(console, f"\nFailing checks ({len(failing)})")
@@ -348,7 +358,15 @@ def list_metrics(
 
 
 @app.command("show")
-def show(context: typer.Context, name: Name, json_output: JsonOption = False) -> None:
+def show(
+    context: typer.Context,
+    name: Name,
+    calculation_cursor: Annotated[
+        str | None,
+        typer.Option(help="Read the next part of a long calculation comparison."),
+    ] = None,
+    json_output: JsonOption = False,
+) -> None:
     """Show a metric completely: failing checks first, then its fields, base
     variants per dataset (with the measure_reference to use in DAX), the count
     of its other variants by shift, terms and, when questions are on,
@@ -356,7 +374,14 @@ def show(context: typer.Context, name: Name, json_output: JsonOption = False) ->
 
     Use a variant's DAX instead of writing your own: `pbmb variants show <id>`.
     """
-    _metric(context, json_output, "GET", name, "the metric")
+    _metric(
+        context,
+        json_output,
+        "GET",
+        name,
+        "the metric",
+        query=query_of(calculation_cursor=calculation_cursor),
+    )
 
 
 @app.command("create")

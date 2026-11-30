@@ -2459,6 +2459,10 @@ export interface components {
         current_expression: string | null;
       }[];
       calculation_review_token: string;
+      calculation_next_cursor?: string;
+      calculation_part?: number;
+      calculation_parts?: number;
+      calculation_more_changes?: boolean;
       verified_by: string | null;
       /** @description The display name of whoever verified or approved it. Never an email. */
       verified_by_name: string | null;
@@ -5260,7 +5264,9 @@ export interface operations {
   };
   getApiV1MetricsByName: {
     parameters: {
-      query?: never;
+      query?: {
+        calculation_cursor?: string;
+      };
       header?: never;
       path: {
         name: string;

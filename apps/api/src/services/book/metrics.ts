@@ -1257,7 +1257,11 @@ async function verifierName(db: Db, row: MetricRow): Promise<string | null> {
   return (await namesOf(db, [who], "name")).get(whoKey(who)) ?? REMOVED_PERSON;
 }
 
-export async function getMetric(context: ServiceContext, reference: string) {
+export async function getMetric(
+  context: ServiceContext,
+  reference: string,
+  reviewOptions: { summary?: boolean; cursor?: string } = {},
+) {
   const { db } = context;
   const allowed = await context.access.describableDatasets(context.principal);
   const hides = !(await readsPii(context));
@@ -1332,12 +1336,17 @@ export async function getMetric(context: ServiceContext, reference: string) {
     kind: "metric",
     id: row.id,
   });
-  const review = await calculationReview(db, row.id, allowed, hides);
+  const review = await calculationReview(
+    db,
+    row.id,
+    allowed,
+    hides,
+    reviewOptions,
+  );
   return {
     kind: "metric" as const,
     ...row,
     ...review,
-    calculation_changed: review.calculation_changes.length > 0,
     formula:
       bases
         .filter((base) => base.explanation)

@@ -13,6 +13,13 @@ export type VariantAnchor = Pick<
 /** Each answer is a fact about this metric now, so a failed call is not retried: a 404 shows at once. */
 const ONCE = { retry: false } as const;
 
+export const readMetricPart = (name: string, cursor: string) =>
+  read(
+    api.GET("/api/v1/metrics/{name}", {
+      params: { path: { name }, query: { calculation_cursor: cursor } },
+    }),
+  );
+
 export const metricQuery = (name: string) =>
   queryOptions({
     queryKey: ["metric", name],

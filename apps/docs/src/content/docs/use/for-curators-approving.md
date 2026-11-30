@@ -61,6 +61,8 @@ When sync finds that a variant's DAX or a measure it references changed since th
 
 Open the metric and read **Calculation changes**. Each entry names the measure and its Power BI model and shows the DAX from the last review alongside the current DAX when your model access allows it. If the calculations still match the definition, select **Confirm review**. If the change alters what a variant measures, fix its filing or definition and review the metric again.
 
+A review shows up to eight different comparisons at once. For long formulas, select **Read next DAX part** to read both versions in full before confirming. The CLI prints the cursor for the next part. Confirming acknowledges the comparisons in that group. If other changes remain, the metric stays on the review list.
+
 When upgrading an existing book, the first successful scan uses the most recently mirrored DAX as the starting point for curated mappings. Earlier changes are outside that comparison.
 
 ## Check

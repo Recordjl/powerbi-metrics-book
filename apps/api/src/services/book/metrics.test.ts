@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { sampleTenant } from "@powerbi-metrics-book/powerbi-mock";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, ne } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
 import { closeTestPools, createTestDeps } from "../../../test/deps.js";
 import { asPerson, reaching } from "../../../test/mirror-fixtures.js";
@@ -11,7 +11,12 @@ import {
 } from "../../../test/sample-mirror.js";
 import type { Db } from "../../context.js";
 import { user } from "../../db/schema/auth.js";
-import { bookChange, metric, metricVariant } from "../../db/schema/book.js";
+import {
+  bookChange,
+  metric,
+  metricCalculation,
+  metricVariant,
+} from "../../db/schema/book.js";
 import { powerbiMeasure } from "../../db/schema/mirror.js";
 import { refreshCalculationReviews } from "./calculation-review.js";
 import { event } from "../../db/schema/events.js";
@@ -1039,6 +1044,146 @@ describe("trust", () => {
 });
 
 describe("calculation review", () => {
+  it("flags a filed measure returning after its absence was confirmed", () =>
+    drafted(async (tx, sample) => {
+      const name = await draftOf(tx, sample, SALES, "Orders");
+      const context = asPerson(curator, { db: tx });
+      await setConventionsAsAdmin(asPerson(reaching({}, "admin"), { db: tx }), {
+        trust: {
+          agent_verify_requires: ["metric_base_variant"],
+          human_verify_from: "browser",
+        },
+      });
+      const root = sample.measureId({ dataset: SALES, measure: "Orders" });
+      // Keep the cross-model base pair. No other Sales variant should report the
+      // returning measure merely as a dependency of its own calculation.
+      const [owner] = await tx
+        .select({ id: metric.id })
+        .from(metric)
+        .where(eq(metric.name, name));
+      if (!owner) throw new Error("Missing Orders metric");
+      const marketing = sample.measureId({
+        dataset: MARKETING,
+        measure: "Orders",
+      });
+      await tx
+        .delete(metricVariant)
+        .where(
+          and(
+            eq(metricVariant.metric_id, owner.id),
+            ne(metricVariant.measure_id, root),
+            ne(metricVariant.measure_id, marketing),
+          ),
+        );
+      await approveMetric(context, name);
+      await setRole(tx, "worker_rw");
+      await tx
+        .update(powerbiMeasure)
+        .set({ removed_at: new Date() })
+        .where(eq(powerbiMeasure.id, root));
+      await refreshCalculationReviews(tx, datasetId(SALES));
+      await setRole(tx, "api_rw");
+      const missing = await getMetric(context, name);
+      expect(missing.calculation_changed).toBe(true);
+      await approveMetric(context, name, missing.calculation_review_token);
+      await setRole(tx, "worker_rw");
+      await refreshCalculationReviews(tx, datasetId(SALES));
+      await tx
+        .update(powerbiMeasure)
+        .set({ expression: "444", removed_at: null })
+        .where(eq(powerbiMeasure.id, root));
+      await refreshCalculationReviews(tx, datasetId(SALES));
+      await setRole(tx, "api_rw");
+      expect(
+        (await getMetric(context, name)).calculation_changes,
+      ).toContainEqual(
+        expect.objectContaining({
+          measure_name: "Orders",
+          reviewed_expression: null,
+          current_expression: "444",
+        }),
+      );
+    }));
+  it("reads a shared long dependency in parts and only acknowledges the displayed comparisons", () =>
+    drafted(async (tx, sample) => {
+      await setConventionsAsAdmin(asPerson(reaching({}, "admin"), { db: tx }), {
+        trust: { agent_verify_requires: [], human_verify_from: "browser" },
+      });
+      const name = await draftOf(tx, sample, SALES, "Orders");
+      const reviewer = asPerson(curator, { db: tx });
+      const { id } = await approveMetric(reviewer, name);
+      const filings = await tx
+        .select({ id: metricVariant.id })
+        .from(metricVariant)
+        .innerJoin(
+          powerbiMeasure,
+          eq(metricVariant.measure_id, powerbiMeasure.id),
+        )
+        .where(
+          and(
+            eq(metricVariant.metric_id, id),
+            eq(powerbiMeasure.dataset_id, datasetId(SALES)),
+          ),
+        );
+      expect(filings.length).toBeGreaterThan(1);
+      const sources = await tx
+        .select({ id: powerbiMeasure.id, name: powerbiMeasure.name })
+        .from(powerbiMeasure)
+        .where(eq(powerbiMeasure.dataset_id, datasetId(SALES)))
+        .orderBy(asc(powerbiMeasure.id))
+        .limit(9);
+      const text = "x".repeat(70000);
+      await tx
+        .delete(metricCalculation)
+        .where(eq(metricCalculation.metric_id, id));
+      for (const filing of filings) {
+        await tx.insert(metricCalculation).values(
+          sources.map((source) => ({
+            variant_id: filing.id,
+            metric_id: id,
+            source_id: source.id,
+            reviewed_table: "Sales lines",
+            reviewed_name: source.name,
+            current_name: source.name,
+            current_table: "Sales lines",
+            reviewed_expression: "1",
+            current_expression: text,
+            changed: true,
+          })),
+        );
+      }
+      const summary = await getMetric(reviewer, name, { summary: true });
+      expect(summary.calculation_changed).toBe(true);
+      expect(summary.calculation_changes).toEqual([]);
+      const first = await getMetric(reviewer, name);
+      expect(first.calculation_changes).toHaveLength(8);
+      expect(first.calculation_more_changes).toBe(true);
+      expect(first.calculation_review_token).toBe("");
+      expect(
+        first.calculation_changes[0]?.current_expression?.length,
+      ).toBeLessThan(text.length);
+      const next = await getMetric(reviewer, name, {
+        cursor: first.calculation_next_cursor,
+      });
+      const last = await getMetric(reviewer, name, {
+        cursor: next.calculation_next_cursor,
+      });
+      expect(
+        [first, next, last]
+          .map((p) => p.calculation_changes[0]?.current_expression)
+          .join(""),
+      ).toBe(text);
+      const remaining = await approveMetric(
+        reviewer,
+        name,
+        last.calculation_review_token,
+      );
+      expect(remaining.calculation_changes).toHaveLength(1);
+      expect(remaining.calculation_more_changes).toBeUndefined();
+      await expect(
+        getMetric(reviewer, name, { cursor: first.calculation_next_cursor }),
+      ).rejects.toMatchObject({ kind: "conflict" });
+    }));
   it("compares a curated measure and its dependencies to the last review", () =>
     drafted(async (tx, sample) => {
       const name = await draftOf(tx, sample, SALES, "Orders");

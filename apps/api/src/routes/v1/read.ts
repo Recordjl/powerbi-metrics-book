@@ -494,13 +494,20 @@ export function readRoutes(deps: AppDeps): Hono<AppEnv> {
     Metric,
     { errors: [400, 404] },
   );
+  const calculationPage = z.object({ calculation_cursor: text.optional() });
   routes.get(
     "/metrics/:name",
     metric.doc,
     credential,
+    validator("query", calculationPage, refuse),
     validator("param", name, refuse),
     async (c) =>
-      metric.answer(c, await getMetric(as(c), c.req.valid("param").name)),
+      metric.answer(
+        c,
+        await getMetric(as(c), c.req.valid("param").name, {
+          cursor: c.req.valid("query").calculation_cursor,
+        }),
+      ),
   );
 
   const variants = documented(

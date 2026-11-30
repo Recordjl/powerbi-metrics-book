@@ -271,13 +271,25 @@ async function storeDataset(
   // A schema Power BI could not read, or did not send, is kept as it was.
   if (dataset.tables === undefined || schemaError(dataset) !== null)
     return new Set();
-  await initializeCalculationReviews(tx, dataset.id);
+  const [review] = await tx
+    .select({
+      enabled: powerbiDataset.enabled,
+      pending: powerbiDataset.calculation_review_pending,
+    })
+    .from(powerbiDataset)
+    .where(eq(powerbiDataset.id, dataset.id));
+  if (review?.enabled) await initializeCalculationReviews(tx, dataset.id);
   const changed = await storeSchemas(tx, [dataset], now, counts);
-  if (changed.size > 0) await refreshCalculationReviews(tx, dataset.id);
-  if (changed.size > 0)
+  if (review?.enabled && (changed.size > 0 || review.pending)) {
+    await refreshCalculationReviews(tx, dataset.id);
+  }
+  if (changed.size > 0 || (review?.enabled && review.pending))
     await tx
       .update(powerbiDataset)
-      .set({ schema_changed_at: now })
+      .set({
+        ...(changed.size > 0 ? { schema_changed_at: now } : {}),
+        calculation_review_pending: !review?.enabled,
+      })
       .where(eq(powerbiDataset.id, dataset.id));
   return changed;
 }

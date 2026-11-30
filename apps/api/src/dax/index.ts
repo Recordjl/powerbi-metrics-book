@@ -7,6 +7,7 @@ export {
 } from "./tokens.js";
 export {
   type MeasureMap,
+  MAX_DAX_CHARS,
   expandMeasures,
   fingerprint,
   measureMap,
