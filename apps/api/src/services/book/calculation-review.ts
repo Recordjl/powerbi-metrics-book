@@ -364,10 +364,25 @@ export async function calculationReview(
 ) {
   const { rows, token } = await reviewRows(db, metricId, allowed, hidesPii);
   const distinct = new Map(
-    rows.map(({ variant_id: _variant, source_id, ...row }) => [
-      JSON.stringify([source_id, row]),
-      row,
-    ]),
+    rows.map(
+      ({
+        source_id,
+        dataset_id,
+        dataset_name,
+        measure_name,
+        reviewed_expression,
+        current_expression,
+      }) => {
+        const row = {
+          dataset_id,
+          dataset_name,
+          measure_name,
+          reviewed_expression,
+          current_expression,
+        };
+        return [JSON.stringify([source_id, row]), row];
+      },
+    ),
   );
   return {
     calculation_changes: [...distinct.values()],

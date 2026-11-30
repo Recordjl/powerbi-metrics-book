@@ -1054,10 +1054,18 @@ describe("calculation review", () => {
         dataset: SALES,
         measure: "Net sales",
       });
+      const middle = sample.measureId({
+        dataset: SALES,
+        measure: "Units sold",
+      });
       await setRole(tx, "worker_rw");
       await tx
         .update(powerbiMeasure)
-        .set({ expression: "[Net sales] * 2" })
+        .set({ expression: "[Net sales] + 3" })
+        .where(eq(powerbiMeasure.id, middle));
+      await tx
+        .update(powerbiMeasure)
+        .set({ expression: "[Units sold] * 2" })
         .where(eq(powerbiMeasure.id, root));
       await setRole(tx, "api_rw");
       const approved = await approveMetric(context, name);
