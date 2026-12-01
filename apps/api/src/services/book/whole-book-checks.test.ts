@@ -22,6 +22,7 @@ import {
   type CheckedElement,
   checkedElements,
   failuresInBook,
+  metricIssues,
   unusedExceptions,
 } from "./whole-book-checks.js";
 
@@ -99,6 +100,40 @@ async function generatedBook(tx: Db, count: number): Promise<void> {
 
 const ofRule = (failures: { rule: string }[], rule: string) =>
   failures.filter((failure) => failure.rule === rule);
+
+describe("metricIssues", () => {
+  it("counts failing metrics once, pages their rules in key order and uses a bounded number of queries", () =>
+    rolledBack(async (tx) => {
+      await generatedBook(tx, 600);
+      await tx
+        .update(metric)
+        .set({ primary_dimensions: ["Unknown A", "Unknown B"] });
+      const context = asPerson(principals.admin, { db: tx });
+      statements.length = 0;
+      const first = await metricIssues(context, { limit: 2 });
+      expect(statements.length).toBeLessThan(20);
+      expect(first.total).toBe(600);
+      expect(first.has_book_exceptions).toBe(false);
+      expect(
+        first.items[0]?.rules.filter(
+          (rule) => rule === "metric_fields.primary_dimensions",
+        ),
+      ).toHaveLength(1);
+      expect(first.items.map((item) => item.name)).toEqual([
+        "draft_0",
+        "draft_1",
+      ]);
+      expect(first.items[0]?.rules).toContain("metric_name_generated");
+      expect(first.next_cursor).toBe("draft_1");
+      expect(
+        (await metricIssues(context, { cursor: "draft_1", limit: 1 })).items[0]
+          ?.name,
+      ).toBe("draft_10");
+      expect(await metricIssues(context, { cursor: "draft_99" })).toMatchObject(
+        { items: [], total: 600, next_cursor: null },
+      );
+    }));
+});
 
 describe("failuresInBook", () => {
   it("fails each sample metric on the rules its own checks fail, and a term on its own", () =>
@@ -244,7 +279,9 @@ describe("unusedExceptions", () => {
     };
     const started = performance.now();
     expect(
-      await unusedExceptions({ db: logged }, conventions, undefined, elements),
+      await unusedExceptions({ db: logged }, conventions, undefined, {
+        elements,
+      }),
     ).toEqual([]);
     expect(performance.now() - started).toBeLessThan(1000);
   });
@@ -468,7 +505,7 @@ describe("whole-book element checks", () => {
         { db: tx },
         conventions,
         undefined,
-        checked,
+        { elements: checked },
       );
       expect(statements).toHaveLength(reads);
       expect(unused).toEqual([

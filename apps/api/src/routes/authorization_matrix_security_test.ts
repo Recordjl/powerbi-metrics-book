@@ -483,6 +483,15 @@ beforeAll(async () => {
   const path = `/api/v1/threads/${at.acceptThread}/replies`;
   at.reply = (await ok(await fromPeer(path, reply), withId)).id;
 
+  expect(
+    (
+      await fromPeer(
+        `/api/v1/threads/${at.acceptThread}/accept`,
+        fromSpa(session.curator, { reply_id: at.reply }),
+      )
+    ).status,
+  ).toBe(200);
+
   // The curator's query: its result is the curator's alone.
   const query = { dataset: at.sales, dax: at.salesDax };
   const ran = await ok(
@@ -652,6 +661,7 @@ const ROUTE_REQUESTS: Partial<
     named(salesFor(who, `dismissed_${tag}`), { reason: "Not a metric." }),
   "DELETE /api/v1/metrics/:name": (who) =>
     named(salesFor(who, own(who, "gone"))),
+  "GET /api/v1/book/metric-checks": () => ({}),
   "GET /api/v1/metrics/:name/checks": () => theMetric(),
   "GET /api/v1/metrics/:name/history": () => theMetric(),
   "PATCH /api/v1/variants/:id": () => byId(at.variant, { note: "Sample." }),
@@ -714,6 +724,8 @@ const ROUTE_REQUESTS: Partial<
   "PUT /api/v1/threads/:id/upvote": () => byId(at.thread),
   "DELETE /api/v1/threads/:id/upvote": () => byId(at.thread),
   "POST /api/v1/threads/:id/accept": () =>
+    byId(at.acceptThread, { reply_id: at.reply }),
+  "POST /api/v1/threads/:id/review-answer": () =>
     byId(at.acceptThread, { reply_id: at.reply }),
   "POST /api/v1/threads/:id/archive": () => byId(at.archiveThread),
   "GET /api/v1/search": () => ({ query: "query=sales" }),

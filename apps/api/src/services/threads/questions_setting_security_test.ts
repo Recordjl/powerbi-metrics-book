@@ -110,6 +110,7 @@ it("refuses every thread route after checking credentials, for existing and miss
       ["GET", `/threads/${target}`],
       ["POST", `/threads/${target}/replies`, { body: "Sample reply." }],
       ["POST", `/threads/${target}/accept`, { reply_id: replyId }],
+      ["POST", `/threads/${target}/review-answer`, { reply_id: replyId }],
       ["POST", `/threads/${target}/archive`],
       ["PUT", `/threads/${target}/upvote`],
       ["DELETE", `/threads/${target}/upvote`],
@@ -149,6 +150,7 @@ it("refuses all service entry points before authorization or reads", async () =>
       () => threads.getThread(context, target),
       () => threads.listThreads(context),
       () => threads.acceptReply(context, target, replyId),
+      () => threads.reviewAnswer(context, target, replyId),
       () => threads.archiveThread(context, target),
       () => threads.setUpvote(context, target, true),
     ])

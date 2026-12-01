@@ -437,6 +437,13 @@ export const Thread = z
     body: z.string(),
     status: z.enum(THREAD_STATUSES),
     accepted_reply_id: z.string().nullable(),
+    reviewed_reply_id: z
+      .string()
+      .nullable()
+      .optional()
+      .describe(
+        "The current accepted reply when a curator has reviewed it for the definition.",
+      ),
     ...AcceptedBy,
     created_at: stamp,
     updated_at: stamp,

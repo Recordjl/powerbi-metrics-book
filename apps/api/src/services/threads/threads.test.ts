@@ -29,6 +29,7 @@ import {
   listThreads,
   postThread,
   reply,
+  reviewAnswer,
   setUpvote,
 } from "./threads.js";
 
@@ -516,6 +517,65 @@ describe("reply, accept, archive and upvote", () => {
           (one) => one.accepted,
         ),
       ).toEqual([false, true]);
+    }));
+
+  it("queues accepted answers until a curator reviews the current reply", () =>
+    rolledBack(async (tx) => {
+      const as = session(tx);
+      const q = await ask(as(asker));
+      const a = await reply(as(other), q.id, "Use the invoice date.");
+      const b = await reply(as(other), q.id, "Use the posting date.");
+      const pending = async (who: Principal) =>
+        (await listThreads(as(who), { needs_review: true })).items.map(
+          ({ id }) => id,
+        );
+      expect(await pending(curator)).not.toContain(q.id);
+      await acceptReply(as(asker), q.id, a.id);
+      expect(await pending(curator)).toContain(q.id);
+      expect(await pending(outsider)).not.toContain(q.id);
+      await expect(reviewAnswer(as(asker), q.id, a.id)).rejects.toMatchObject({
+        kind: "refused",
+      });
+      await expect(
+        reviewAnswer(as(outsider), q.id, a.id),
+      ).rejects.toMatchObject({ kind: "not_found" });
+      expect(await reviewAnswer(as(curator), q.id, a.id)).toMatchObject({
+        status: "answered",
+        accepted_reply_id: a.id,
+        reviewed_reply_id: a.id,
+      });
+      await reviewAnswer(as(curator), q.id, a.id);
+      await acceptReply(as(curator), q.id, a.id);
+      expect(await pending(curator)).not.toContain(q.id);
+      expect(await eventsOf(tx, "thread.answer_reviewed")).toEqual([
+        {
+          element: q.id,
+          data: {
+            thread_kind: "question",
+            element: salesDataset,
+            reply_id: a.id,
+          },
+        },
+      ]);
+      expect((await getDataset(as(asker), id.sales)).accepted_answers).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            thread_id: q.id,
+            answer: "Use the invoice date.",
+          }),
+        ]),
+      );
+      await acceptReply(as(asker), q.id, b.id);
+      await expect(reviewAnswer(as(curator), q.id, a.id)).rejects.toMatchObject(
+        { kind: "conflict" },
+      );
+      expect(await pending(curator)).toContain(q.id);
+      expect((await getThread(as(asker), q.id)).reviewed_reply_id).toBeNull();
+      await archiveThread(as(curator), q.id);
+      expect(await pending(curator)).not.toContain(q.id);
+      await expect(reviewAnswer(as(curator), q.id, b.id)).rejects.toMatchObject(
+        { kind: "conflict" },
+      );
     }));
 
   it("lets only a curator archive, keeps the thread, and closes it to replies", () =>

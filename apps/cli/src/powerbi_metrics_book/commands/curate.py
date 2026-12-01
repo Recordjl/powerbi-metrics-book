@@ -120,12 +120,34 @@ def _question_work(client: Client, enabled: bool, *, answered: bool) -> dict[str
     status = "answered" if answered else "open"
     command = f"pbmb questions list --kind question --status {status}"
     key = "accepted_answers" if answered else "open_questions"
-    title = "Accepted answers" if answered else "Open questions"
+    title = (
+        "Accepted answers awaiting definition review" if answered else "Open questions"
+    )
     if not enabled:
         return _entry(key, title, command, status="disabled")
-    page = _read(
-        client, "/threads", {"kind": "question", "status": status, "limit": PREVIEW}
-    )
+    query: dict[str, str | int] = {
+        "kind": "question",
+        "status": status,
+        "limit": PREVIEW,
+    }
+    if answered:
+        query["needs_review"] = "true"
+        command += " --needs-review"
+    try:
+        page = _read(client, "/threads", query)
+    except ApiError as error:
+        if not answered or error.status != 400:
+            raise
+        return _entry(
+            key,
+            title,
+            "pbmb questions list --kind question --status answered",
+            status="unavailable",
+            note=(
+                "This deployment cannot filter by definition review. "
+                "The command lists all accepted answers."
+            ),
+        )
     if page is None:
         return _entry(key, title, command, status="unavailable")
     items = objects_in(page, "items")
@@ -136,11 +158,47 @@ def _question_work(client: Client, enabled: bool, *, answered: bool) -> dict[str
         len(items),
         more=page["next_cursor"] is not None,
         examples=[str(row["title"] or row["id"]) for row in items],
-        status="reference" if answered and items else None,
-        note="Check whether an accepted clarification belongs in the definition."
+        note=(
+            "Read the accepted reply with pbmb questions show THREAD. "
+            "After checking the definition, run pbmb questions review-answer "
+            "THREAD REPLY."
+        )
         if answered and items
         else "",
     )
+
+
+def _metric_checks(client: Client) -> list[dict[str, Json]]:
+    title = "Metrics failing convention checks"
+    page = _read(client, "/book/metric-checks", {"limit": PREVIEW})
+    if page is None:
+        group = _entry(
+            "metric_checks",
+            title,
+            "pbmb metrics check --all",
+            status="unavailable",
+            note="Run the full check on demand.",
+        )
+    else:
+        group = _entry(
+            "metric_checks",
+            title,
+            "pbmb metrics issues",
+            _count(page["total"]),
+            examples=[string_field(row, "name") for row in objects_in(page, "items")],
+        )
+    groups = [group]
+    if page is None or page.get("has_book_exceptions") is not False:
+        groups.append(
+            _entry(
+                "book_exceptions",
+                "Unused metric and glossary term exceptions",
+                "pbmb metrics check --all",
+                status="on_demand",
+                note="Look for conventions.exception_unused on metric or term targets.",
+            )
+        )
+    return groups
 
 
 def _docs_work(client: Client) -> list[dict[str, Json]]:
@@ -273,6 +331,7 @@ def _facts(client: Client, *, attention_only: bool) -> dict[str, Json]:
     entries = [
         drift,
         _question_work(client, questions, answered=False),
+        *_metric_checks(client),
         *_docs_work(client),
         approvals,
         drafts,
@@ -286,13 +345,6 @@ def _facts(client: Client, *, attention_only: bool) -> dict[str, Json]:
         ),
         _usage_work(client, me),
         _question_work(client, questions, answered=True),
-        _entry(
-            "metric_checks",
-            "Metric convention checks",
-            "pbmb metrics check --all",
-            status="on_demand",
-            note="Run for a full check of every visible metric.",
-        ),
     ]
     return {
         "attention": list(entries),
@@ -328,13 +380,15 @@ def _show(facts: dict[str, Json]) -> None:
     work = [group for group in groups if group["status"] == "needs_attention"]
     if not work:
         shown.append("  No open items found in the sources checked.")
+        if any(group["status"] == "on_demand" for group in groups):
+            shown.append("  Metric and term exceptions still need an on-demand check.")
     for group in work:
         _show_entry(shown, group)
     for status, heading in (
+        ("on_demand", "Check on demand"),
         ("unavailable", "Could not check"),
         ("disabled", "Disabled"),
         ("reference", "For reference"),
-        ("on_demand", "Check on demand"),
     ):
         matches = [group for group in groups if group["status"] == status]
         if matches:

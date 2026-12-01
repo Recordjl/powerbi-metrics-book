@@ -326,6 +326,13 @@ def test_questions_list_splits_the_element_and_refuses_a_bad_one(serve: Serve) -
     assert run("questions", "list", "--element", "metric").exit_code == 2
 
 
+def test_list_answers_needing_review(serve: Serve) -> None:
+    seen = serve(lambda request: json_response(200, {"items": [], "next_cursor": None}))
+    result = run("questions", "list", "--needs-review")
+    assert result.exit_code == 0
+    assert dict(seen[0].url.params) == {"needs_review": "true"}
+
+
 def test_follow_a_page_of_questions(serve: Serve) -> None:
     seen = serve(
         lambda request: json_response(200, {"items": [], "next_cursor": "after2"})
@@ -378,6 +385,7 @@ def test_reply_accept_archive_and_upvote_call_their_routes(serve: Serve) -> None
 
     run("questions", "reply", "thr_1", "--body", "Yes")
     run("questions", "accept", "thr_1", "rep_1")
+    run("questions", "review-answer", "thr_1", "rep_1")
     run("questions", "archive", "thr_1")
     run("questions", "upvote", "thr_1")
     run("questions", "upvote", "thr_1", "--remove")
@@ -385,12 +393,14 @@ def test_reply_accept_archive_and_upvote_call_their_routes(serve: Serve) -> None
     assert [(r.method, r.url.path) for r in seen] == [
         ("POST", "/api/v1/threads/thr_1/replies"),
         ("POST", "/api/v1/threads/thr_1/accept"),
+        ("POST", "/api/v1/threads/thr_1/review-answer"),
         ("POST", "/api/v1/threads/thr_1/archive"),
         ("PUT", "/api/v1/threads/thr_1/upvote"),
         ("DELETE", "/api/v1/threads/thr_1/upvote"),
     ]
     assert sent(seen[0]) == {"body": "Yes"}
     assert sent(seen[1]) == {"reply_id": "rep_1"}
+    assert sent(seen[2]) == {"reply_id": "rep_1"}
 
 
 def test_events_asks_after_an_id_for_some_kinds(serve: Serve) -> None:

@@ -1,4 +1,9 @@
-import { leavesOutPiiEnds, modelKinds } from "../mirror/read.js";
+import {
+  leavesOutPiiEnds,
+  modelKinds,
+  unlessPii,
+  visibleMetric,
+} from "../mirror/read.js";
 import {
   and,
   count,
@@ -9,7 +14,7 @@ import {
   sql,
   type SQL,
 } from "drizzle-orm";
-import type { AppDeps } from "../../context.js";
+import type { AppDeps, ServiceContext } from "../../context.js";
 import { metric, term, termColumn } from "../../db/schema/book.js";
 import {
   powerbiColumn,
@@ -18,7 +23,7 @@ import {
   powerbiMeasure,
   powerbiRelationship,
 } from "../../db/schema/mirror.js";
-import { piiColumn, piiMeasure } from "../pii/rules.js";
+import { piiColumn, piiMeasure, readsPii } from "../pii/rules.js";
 import { RULE_TARGETS, RULES } from "../conventions/rules.js";
 import { type Conventions, exceptionKey } from "../conventions/schema.js";
 import {
@@ -34,6 +39,10 @@ import {
   wordsComparedWithOtherLabels,
 } from "./checks.js";
 import { liveVariants } from "./metrics.js";
+import { columnVisibleTo } from "./terms.js";
+import { requireCurator } from "./changes.js";
+import { visibleExceptions } from "../conventions/service.js";
+import { currentConventions } from "../conventions/store.js";
 
 /*
  * The checks over the whole book, as the system: every metric not dismissed
@@ -95,17 +104,25 @@ async function checkedMetrics(
   { db }: Deps,
   run: Run,
   names?: readonly string[],
+  view?: ModelView,
 ): Promise<Checked[]> {
   const { conventions } = run;
   const named =
     names === undefined ? undefined : inArray(metric.name, [...names]);
-  const which = and(isNull(metric.dismissed_at), named);
+  const visible = and(
+    isNull(metric.dismissed_at),
+    view && visibleMetric(db, view.allowed, view.hidesPii),
+  );
+  const which = and(visible, named);
   const termNames = new Set(
     (await db.select({ name: term.name }).from(term)).map((t) => t.name),
   );
   const rows = await db.select().from(metric).where(which);
   if (rows.length === 0) return [];
-  const bases = await liveVariants(db, which);
+  const bases = await liveVariants(
+    db,
+    and(which, view?.allowed, view && unlessPii(view.hidesPii)),
+  );
   const variants = new Map(bases.map((row) => [row.metric_id, row]));
   const needsLabels = rows.some(
     (row) => wordsComparedWithOtherLabels(row, conventions).length > 0,
@@ -118,7 +135,7 @@ async function checkedMetrics(
           : await db
               .select({ id: metric.id, label: metric.label })
               .from(metric)
-              .where(isNull(metric.dismissed_at)),
+              .where(visible),
         conventions,
       )
     : () => [];
@@ -142,10 +159,61 @@ async function checkedMetrics(
   });
 }
 
+/** Visible metrics failing at least one active rule, ordered by their unique keys. */
+export async function metricIssues(
+  context: ServiceContext,
+  { limit = 50, cursor }: { limit?: number; cursor?: string } = {},
+) {
+  await requireCurator(context);
+  const allowed = await context.access.describableDatasets(context.principal);
+  const hidesPii = !(await readsPii(context));
+  const conventions = await currentConventions(context.db);
+  const checked = await checkedMetrics(
+    context,
+    { conventions, exceptions: exceptionIndex(conventions) },
+    undefined,
+    { allowed, hidesPii },
+  );
+  const issues = checked.flatMap(({ target, results }) => {
+    const rules = [
+      ...new Set(
+        results.filter((result) => !result.passed).map((result) => result.rule),
+      ),
+    ];
+    return target.metric !== undefined && rules.length
+      ? [{ name: target.metric, rules }]
+      : [];
+  });
+  // Use the same comparison for ordering and the cursor even if a key was removed.
+  issues.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  const remaining =
+    cursor === undefined ? issues : issues.filter(({ name }) => name > cursor);
+  const items = remaining.slice(0, limit);
+  return {
+    items,
+    total: issues.length,
+    // A full exception audit also checks terms and missing targets. Offer it
+    // only when this curator can see a configured exception on either kind.
+    ...(cursor === undefined && {
+      has_book_exceptions:
+        (
+          await visibleExceptions(
+            context,
+            conventions.exceptions.filter(
+              ({ metric, term }) => metric !== undefined || term !== undefined,
+            ),
+          )
+        ).length > 0,
+    }),
+    next_cursor: remaining.length > limit ? (items.at(-1)?.name ?? null) : null,
+  };
+}
+
 async function checkedTerms(
   { db }: Deps,
   run: Run,
   names?: readonly string[],
+  view?: ModelView,
 ): Promise<Checked[]> {
   const named =
     names === undefined ? undefined : inArray(term.name, [...names]);
@@ -163,7 +231,16 @@ async function checkedTerms(
     .from(termColumn)
     .innerJoin(powerbiColumn, eq(powerbiColumn.id, termColumn.column_id))
     .innerJoin(term, eq(term.id, termColumn.term_id))
-    .where(and(isNull(powerbiColumn.removed_at), named))
+    .innerJoin(powerbiTable, eq(powerbiTable.id, powerbiColumn.table_id))
+    .innerJoin(powerbiDataset, eq(powerbiDataset.id, powerbiColumn.dataset_id))
+    .where(
+      and(
+        named,
+        view
+          ? columnVisibleTo(term.id, view.allowed, view.hidesPii)
+          : isNull(powerbiColumn.removed_at),
+      ),
+    )
     .groupBy(termColumn.term_id);
   const backed = new Map(backing.map((row) => [row.term_id, row]));
   return rows.map((row) => {
@@ -232,7 +309,10 @@ export async function unusedExceptions(
   deps: Deps,
   conventions: Conventions,
   only?: CheckTarget,
-  checkedElementsInRun?: CheckedElement[],
+  {
+    elements: checkedElementsInRun,
+    view,
+  }: { elements?: CheckedElement[]; view?: ModelView } = {},
 ): Promise<UnusedException[]> {
   const run: Run = { conventions, exceptions: exceptionIndex(conventions) };
   const exceptions = conventions.exceptions
@@ -244,11 +324,14 @@ export async function unusedExceptions(
   const metrics = namesOf("metric");
   const terms = namesOf("term");
   const elements = exceptions.some(({ target }) => target.dataset !== undefined)
-    ? (checkedElementsInRun ?? (await checkedElements(deps, run)))
+    ? (checkedElementsInRun ??
+      (await checkedElements(deps, run, view?.allowed, view?.hidesPii)))
     : [];
   const checked = [
-    ...(metrics.length > 0 ? await checkedMetrics(deps, run, metrics) : []),
-    ...(terms.length > 0 ? await checkedTerms(deps, run, terms) : []),
+    ...(metrics.length > 0
+      ? await checkedMetrics(deps, run, metrics, view)
+      : []),
+    ...(terms.length > 0 ? await checkedTerms(deps, run, terms, view) : []),
     ...elements,
   ];
   const byTarget = new Map(

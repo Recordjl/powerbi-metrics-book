@@ -55,6 +55,7 @@ Three query parameters: `after` (only events with a higher id; leave it out for 
 | `thread.created` | A question or comment was posted. | `thread_kind`, `element` |
 | `thread.replied` | Someone replied. | |
 | `thread.answered` | A reply was accepted. | |
+| `thread.answer_reviewed` | A curator reviewed the accepted answer for the definition. | `reply_id` |
 | `thread.archived` | A curator archived a thread. | |
 | `sync.finished` | A sync ended well. | `sync_run_id`, `kind`, `trigger`, `counts` |
 | `sync.failed` | A sync ended badly. | the same, and `error` |

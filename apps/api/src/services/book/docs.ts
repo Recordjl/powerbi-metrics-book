@@ -403,7 +403,7 @@ export async function docsChecks(
             ),
           },
           undefined,
-          rows,
+          { elements: rows },
         )
       : undefined;
   const page = pageBy(remaining, sizeOf(filters.limit), keyOf);

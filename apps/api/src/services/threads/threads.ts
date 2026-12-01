@@ -88,6 +88,7 @@ const anchorColumns = ({ kind, id }: Principal) => ({
   author_id: thread.author_id,
   status: thread.status,
   accepted_reply_id: thread.accepted_reply_id,
+  reviewed_reply_id: thread.reviewed_reply_id,
   accepted_by_role: thread.accepted_by_role,
   accepted_by_kind: thread.accepted_by_kind,
   accepted_by_via: thread.accepted_by_via,
@@ -412,6 +413,7 @@ export async function postThread(context: ServiceContext, input: NewThread) {
     ...authorOf(principal),
     status: "open" as const,
     accepted_reply_id: null,
+    reviewed_reply_id: null,
     accepted_by_role: null,
     accepted_by_kind: null,
     accepted_by_via: null,
@@ -445,7 +447,7 @@ export async function postThread(context: ServiceContext, input: NewThread) {
 async function amend<T>(
   context: ServiceContext,
   id: string,
-  action: "reply" | "upvote" | "accept" | "archive",
+  action: "reply" | "upvote" | "accept" | "archive" | "review_answer",
   work: (tx: Db, row: Anchor, emit: Emit) => Promise<T>,
 ): Promise<T> {
   const { principal } = context;
@@ -558,6 +560,7 @@ export type ThreadFilters = {
   status?: ThreadStatus;
   /** Only the threads this caller started. */
   mine?: boolean;
+  needs_review?: boolean;
   /** Words in the title or body. */
   text?: string;
   /** `cursor` is the `next_cursor` of the page before. */
@@ -602,6 +605,9 @@ export async function listThreads(
         filters.status === undefined
           ? ne(thread.status, "archived")
           : eq(thread.status, filters.status),
+        filters.needs_review
+          ? and(eq(thread.status, "answered"), isNull(thread.reviewed_reply_id))
+          : undefined,
         filters.mine === true
           ? and(
               eq(thread.author_kind, principal.kind),
@@ -713,6 +719,7 @@ export async function acceptReply(
     const accepted = {
       status: "answered" as const,
       accepted_reply_id: chosen.id,
+      reviewed_reply_id: null,
       ...who,
       updated_at: now,
     };
@@ -725,6 +732,33 @@ export async function acceptReply(
       data: { ...aboutThread(row), reply_id: chosen.id },
     });
     return shape({ ...row, ...accepted });
+  });
+}
+
+/** Mark the answer the curator read as reviewed. A replacement answer needs its own review. */
+export async function reviewAnswer(
+  context: ServiceContext,
+  threadId: string,
+  replyId: string,
+) {
+  await requireQuestions(context);
+  return amend(context, threadId, "review_answer", async (tx, row, emit) => {
+    if (row.status !== "answered" || row.accepted_reply_id !== replyId)
+      throw new ServiceError(
+        "conflict",
+        "This reply is no longer the current answer to an answered question. Read the question again.",
+      );
+    if (row.reviewed_reply_id === replyId) return shape(row);
+    const change = { reviewed_reply_id: replyId, updated_at: context.clock() };
+    await tx.update(thread).set(change).where(eq(thread.id, row.id));
+    emit({
+      kind: "thread.answer_reviewed",
+      element_kind: "thread",
+      element_id: row.id,
+      principal: context.principal,
+      data: { ...aboutThread(row), reply_id: replyId },
+    });
+    return shape({ ...row, ...change });
   });
 }
 

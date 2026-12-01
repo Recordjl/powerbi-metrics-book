@@ -18,7 +18,12 @@ import type { Db } from "../../context.js";
 import { createDb } from "../../db/client.js";
 import { setRole } from "../../../test/sample-mirror.js";
 import { piiRule } from "../../db/schema/pii.js";
-import { term } from "../../db/schema/book.js";
+import {
+  metric,
+  metricVariant,
+  term,
+  termColumn,
+} from "../../db/schema/book.js";
 import {
   powerbiColumn,
   powerbiDataset,
@@ -26,6 +31,7 @@ import {
 } from "../../db/schema/mirror.js";
 import type { Principal } from "../../principal.js";
 import { TOOLS } from "../../mcp/tools/index.js";
+import { metricIssues } from "../book/whole-book-checks.js";
 import { docsChecks } from "../book/docs.js";
 import {
   applyAsAdmin,
@@ -122,6 +128,137 @@ async function orderDateJoinedOnlyToPii(tx: Db): Promise<void> {
     pii: true,
   });
 }
+
+describe("the curation overview's exception check", () => {
+  it("offers the check for visible metric or term exceptions only", () =>
+    rolledBack(async (tx) => {
+      await fileUnder(tx, await metricIn(tx, hidden.metric), id.profit);
+      await setConventions({ db: tx }, principals.admin, {
+        format: 1,
+        exceptions: [hidden],
+      });
+      expect(
+        (await metricIssues(asPerson(curator, { db: tx }))).has_book_exceptions,
+      ).toBe(false);
+      expect(
+        (await metricIssues(asPerson(admin, { db: tx }))).has_book_exceptions,
+      ).toBe(true);
+      await setConventions({ db: tx }, principals.admin, {
+        format: 1,
+        exceptions: [word],
+      });
+      expect(
+        (await metricIssues(asPerson(curator, { db: tx }))).has_book_exceptions,
+      ).toBe(true);
+    }));
+});
+
+describe("the model a curator's unused-exception audit may read", () => {
+  async function expectMetricAudit(
+    tx: Db,
+    metric: string,
+    rule: string,
+    principal: Principal,
+    unused: boolean,
+  ) {
+    for (const reference of [undefined, metric]) {
+      const report = await unusedExceptionsAsCurator(
+        asPerson(principal, { db: tx }),
+        reference,
+      );
+      expect(
+        report.some(
+          (entry) => entry.target.metric === metric && entry.rule === rule,
+        ),
+      ).toBe(unused);
+    }
+  }
+
+  it("judges a base variant in both reports only when its dataset is visible", () =>
+    rolledBack(async (tx) => {
+      const name = "visible_shift";
+      const rule = "metric_base_variant";
+      const metricId = await metricIn(tx, name);
+      await fileUnder(tx, metricId, id.profit);
+      await tx.insert(metricVariant).values({
+        metric_id: metricId,
+        measure_id: id.net_sales_ly,
+        period: "previous_year",
+        assigned_by: "curator",
+      });
+      await setConventions({ db: tx }, principals.admin, {
+        format: 1,
+        exceptions: [{ rule, metric: name, reason: "Reviewed." }],
+      });
+      await expectMetricAudit(tx, name, rule, curator, false);
+      await expectMetricAudit(tx, name, rule, admin, true);
+    }));
+
+  it("excludes restricted comparison labels from global and named metric reports", () =>
+    rolledBack(async (tx) => {
+      const name = "saffron";
+      const rule = "metric_fields.not_the_same_as";
+      const shown = await metricIn(tx, name);
+      const other = await metricIn(tx, "saffron_finance");
+      await tx
+        .update(metric)
+        .set({ label: "Saffron ledger" })
+        .where(eq(metric.id, other));
+      await fileUnder(tx, shown, id.net_sales);
+      await fileUnder(tx, other, id.profit);
+      await setConventions({ db: tx }, principals.admin, {
+        format: 1,
+        exceptions: [{ rule, metric: name, reason: "Reviewed." }],
+      });
+      await expectMetricAudit(tx, name, rule, curator, true);
+      await expectMetricAudit(tx, name, rule, admin, false);
+    }));
+
+  it("judges a glossary term's categorical backing only on columns the curator may read", () =>
+    rolledBack(async (tx) => {
+      const name = "Channel with exception";
+      const rule = "term_fields.values";
+      const [added] = await tx
+        .insert(term)
+        .values({ name, definition: "Sales channel." })
+        .returning({ id: term.id });
+      if (!added) throw new Error("The term was not inserted.");
+      await tx
+        .insert(termColumn)
+        .values({ term_id: added.id, column_id: id.channel });
+      await tx.insert(piiRule).values({
+        kind: "column",
+        table_name: "Sales",
+        name: "Channel",
+        set_by_kind: "person",
+        set_by_id: principals.admin.id,
+        set_via: "browser",
+        pii: true,
+      });
+      await setConventions({ db: tx }, principals.admin, {
+        format: 1,
+        exceptions: [{ rule, term: name, reason: "Reviewed." }],
+      });
+      const withPii = (principal: Principal): Principal => ({
+        ...principal,
+        roles: [...principal.roles, "pii_reader"],
+      });
+      for (const [principal, unused] of [
+        [curator, true],
+        [withPii(reaching({}, "curator")), true],
+        [withPii(curator), false],
+      ] as const) {
+        const report = await unusedExceptionsAsCurator(
+          asPerson(principal, { db: tx }),
+        );
+        expect(
+          report.some(
+            (entry) => entry.target.term === name && entry.rule === rule,
+          ),
+        ).toBe(unused);
+      }
+    }));
+});
 
 describe("an unused exception on an element", () => {
   it("is judged on the model the curator is shown, so it never tells of a hidden PII column", () =>

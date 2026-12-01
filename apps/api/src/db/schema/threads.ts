@@ -84,6 +84,7 @@ export const thread = pgTable(
     author_id: text("author_id").notNull(),
     status: text("status", { enum: THREAD_STATUSES }).notNull().default("open"),
     accepted_reply_id: uuid("accepted_reply_id"),
+    reviewed_reply_id: uuid("reviewed_reply_id"),
     // Who accepted it and in what standing; null on answers accepted before this was kept.
     accepted_by_role: text("accepted_by_role", { enum: THREAD_ACCEPTED_BY }),
     accepted_by_kind: text("accepted_by_kind", {
@@ -127,6 +128,10 @@ export const thread = pgTable(
     check(
       "thread_accepted_by_check",
       sql`(${t.accepted_by_role} is null or ${t.accepted_by_role} in ('asker', 'asker_own_reply', 'curator', 'other')) and (${t.accepted_by_kind} is null or ${t.accepted_by_kind} in ('person', 'service_account')) and (${t.accepted_by_via} is null or ${t.accepted_by_via} in ('browser', 'mcp', 'api', 'cli')) and (${t.accepted_by_role} is null) = (${t.accepted_by_via} is null) and (${t.accepted_by_role} is null) = (${t.accepted_by_kind} is null) and (${t.accepted_by_role} is null or ${t.accepted_reply_id} is not null)`,
+    ),
+    check(
+      "thread_reviewed_reply_check",
+      sql`${t.reviewed_reply_id} is null or (${t.accepted_reply_id} is not null and ${t.reviewed_reply_id} = ${t.accepted_reply_id})`,
     ),
     check(
       "thread_accepted_reply_check",
@@ -219,7 +224,7 @@ declareGrants({
     api_rw: [
       "select",
       "insert",
-      "update(status, accepted_reply_id, accepted_by_role, accepted_by_kind, accepted_by_via, updated_at)",
+      "update(status, accepted_reply_id, reviewed_reply_id, accepted_by_role, accepted_by_kind, accepted_by_via, updated_at)",
     ],
     worker_rw: [],
     audit_writer: [],

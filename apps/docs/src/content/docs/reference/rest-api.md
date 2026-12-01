@@ -1187,6 +1187,32 @@ Fields of the first answer:
 
 Other answers: 401 Sign in first; 403 The caller's role or credential does not allow it.
 
+### GET `/api/v1/book/metric-checks`
+
+Visible metrics failing convention checks, including each metric once with its failing rules
+
+Who may call it: A curator; an admin; a curator outside the data's audience; a curator signed in with `pbmb login`.
+
+| Parameter | In | Accepts | Required | What |
+| --- | --- | --- | --- | --- |
+| `limit` | query | a whole number, at least 1 and at most 500 | no |   |
+| `cursor` | query | text | no |   |
+
+| Answer | Meaning | Shape |
+| --- | --- | --- |
+| 200 | Visible metrics failing convention checks, including each metric once with its failing rules | an object with items, total, has_book_exceptions, next_cursor |
+
+Fields of the first answer:
+
+| Field | Accepts | Required | What |
+| --- | --- | --- | --- |
+| `items` | a list of an object | yes |   |
+| `total` | a whole number, at least -9007199254740991 and at most 9007199254740991 | yes |   |
+| `has_book_exceptions` | true or false | no | On the first page, whether a visible metric or term exception can be checked for continued use |
+| `next_cursor` | text or null | yes |   |
+
+Other answers: 400 The request is not valid; 401 Sign in first; 403 The caller's role or credential does not allow it.
+
 ### GET `/api/v1/book/summary`
 
 How much of the book the caller can see, for the home page
@@ -4321,6 +4347,7 @@ Who may call it: Any signed-in caller: a person in a browser or with `pbmb login
 | `element_id` | query | a GUID | no |   |
 | `kind` | query | one of "question", "comment" | no |   |
 | `status` | query | one of "open", "answered", "archived" | no |   |
+| `needs_review` | query | one of "true", "false" | no |   |
 | `mine` | query | one of "true", "false" | no |   |
 | `text` | query | text | no |   |
 | `cursor` | query | text | no |   |
@@ -4368,6 +4395,7 @@ Fields of the first answer:
 | `body` | text | yes |   |
 | `status` | one of "open", "answered", "archived" | yes |   |
 | `accepted_reply_id` | text or null | yes |   |
+| `reviewed_reply_id` | text or null | no | The current accepted reply when a curator has reviewed it for the definition. |
 | `accepted_by_role` | one of "asker", "asker_own_reply", "curator", "other", "unknown" or null | yes | Who accepted: the asker, the asker on their own reply, a curator, or someone else a policy allows. |
 | `accepted_by_kind` | one of "person", "service_account" or null | yes | A person, or a service_account (an agent). |
 | `accepted_by_via` | one of "browser", "mcp", "api", "cli" or null | yes | Where it was accepted from: browser, mcp (an agent), api or cli. |
@@ -4394,7 +4422,7 @@ Who may call it: A viewer; a curator; an admin; a service account with a grant; 
 
 | Answer | Meaning | Shape |
 | --- | --- | --- |
-| 200 | A thread with its replies | an object with id, kind, title, body, status, accepted_reply_id, accepted_by_role, accepted_by_kind, accepted_by_via, created_at, updated_at, reply_count, unread_replies, upvote_count, upvoted, element, author, replies |
+| 200 | A thread with its replies | an object with id, kind, title, body, status, accepted_reply_id, reviewed_reply_id, accepted_by_role, accepted_by_kind, accepted_by_via, created_at, updated_at, reply_count, unread_replies, upvote_count, upvoted, element, author, replies |
 
 Fields of the first answer:
 
@@ -4406,6 +4434,7 @@ Fields of the first answer:
 | `body` | text | yes |   |
 | `status` | one of "open", "answered", "archived" | yes |   |
 | `accepted_reply_id` | text or null | yes |   |
+| `reviewed_reply_id` | text or null | no | The current accepted reply when a curator has reviewed it for the definition. |
 | `accepted_by_role` | one of "asker", "asker_own_reply", "curator", "other", "unknown" or null | yes | Who accepted: the asker, the asker on their own reply, a curator, or someone else a policy allows. |
 | `accepted_by_kind` | one of "person", "service_account" or null | yes | A person, or a service_account (an agent). |
 | `accepted_by_via` | one of "browser", "mcp", "api", "cli" or null | yes | Where it was accepted from: browser, mcp (an agent), api or cli. |
@@ -4532,6 +4561,52 @@ Fields of the first answer:
 | `body` | text | yes |   |
 | `status` | one of "open", "answered", "archived" | yes |   |
 | `accepted_reply_id` | text or null | yes |   |
+| `reviewed_reply_id` | text or null | no | The current accepted reply when a curator has reviewed it for the definition. |
+| `accepted_by_role` | one of "asker", "asker_own_reply", "curator", "other", "unknown" or null | yes | Who accepted: the asker, the asker on their own reply, a curator, or someone else a policy allows. |
+| `accepted_by_kind` | one of "person", "service_account" or null | yes | A person, or a service_account (an agent). |
+| `accepted_by_via` | one of "browser", "mcp", "api", "cli" or null | yes | Where it was accepted from: browser, mcp (an agent), api or cli. |
+| `created_at` | text (date-time) | yes |   |
+| `updated_at` | text (date-time) | yes |   |
+| `reply_count` | a number | yes |   |
+| `unread_replies` | a number | yes |   |
+| `upvote_count` | a number | yes |   |
+| `upvoted` | true or false | yes |   |
+| `element` | an object with kind, id | yes |   |
+| `author` | an object with kind, id | yes |   |
+
+Other answers: 400 The request is not valid; 401 Sign in first; 403 The caller's role or credential does not allow it; 404 No such thing, or none the caller may see; 409 It conflicts with the book as it is.
+
+### POST `/api/v1/threads/{id}/review-answer`
+
+Mark the current accepted answer reviewed for the definition
+
+Who may call it: A curator; an admin; a curator signed in with `pbmb login`.
+
+| Parameter | In | Accepts | Required | What |
+| --- | --- | --- | --- | --- |
+| `id` | path | a GUID | yes |   |
+
+Body (JSON, required):
+
+| Field | Accepts | Required | What |
+| --- | --- | --- | --- |
+| `reply_id` | a GUID | yes |   |
+
+| Answer | Meaning | Shape |
+| --- | --- | --- |
+| 200 | Mark the current accepted answer reviewed for the definition | Thread |
+
+Fields of the first answer:
+
+| Field | Accepts | Required | What |
+| --- | --- | --- | --- |
+| `id` | text | yes |   |
+| `kind` | one of "question", "comment" | yes |   |
+| `title` | text or null | yes |   |
+| `body` | text | yes |   |
+| `status` | one of "open", "answered", "archived" | yes |   |
+| `accepted_reply_id` | text or null | yes |   |
+| `reviewed_reply_id` | text or null | no | The current accepted reply when a curator has reviewed it for the definition. |
 | `accepted_by_role` | one of "asker", "asker_own_reply", "curator", "other", "unknown" or null | yes | Who accepted: the asker, the asker on their own reply, a curator, or someone else a policy allows. |
 | `accepted_by_kind` | one of "person", "service_account" or null | yes | A person, or a service_account (an agent). |
 | `accepted_by_via` | one of "browser", "mcp", "api", "cli" or null | yes | Where it was accepted from: browser, mcp (an agent), api or cli. |
@@ -4570,6 +4645,7 @@ Fields of the first answer:
 | `body` | text | yes |   |
 | `status` | one of "open", "answered", "archived" | yes |   |
 | `accepted_reply_id` | text or null | yes |   |
+| `reviewed_reply_id` | text or null | no | The current accepted reply when a curator has reviewed it for the definition. |
 | `accepted_by_role` | one of "asker", "asker_own_reply", "curator", "other", "unknown" or null | yes | Who accepted: the asker, the asker on their own reply, a curator, or someone else a policy allows. |
 | `accepted_by_kind` | one of "person", "service_account" or null | yes | A person, or a service_account (an agent). |
 | `accepted_by_via` | one of "browser", "mcp", "api", "cli" or null | yes | Where it was accepted from: browser, mcp (an agent), api or cli. |

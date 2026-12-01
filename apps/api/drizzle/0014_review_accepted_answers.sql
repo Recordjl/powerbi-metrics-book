@@ -1,0 +1,4 @@
+ALTER TABLE "event" DROP CONSTRAINT "event_kind_check";--> statement-breakpoint
+ALTER TABLE "thread" ADD COLUMN "reviewed_reply_id" uuid;--> statement-breakpoint
+ALTER TABLE "event" ADD CONSTRAINT "event_kind_check" CHECK ("event"."kind" in ('metric.created', 'metric.changed', 'metric.verified', 'metric.approved', 'draft.created', 'variant.moved', 'term.changed', 'conventions.changed', 'thread.created', 'thread.replied', 'thread.answered', 'thread.answer_reviewed', 'thread.archived', 'sync.finished', 'sync.failed'));--> statement-breakpoint
+ALTER TABLE "thread" ADD CONSTRAINT "thread_reviewed_reply_check" CHECK ("thread"."reviewed_reply_id" is null or ("thread"."accepted_reply_id" is not null and "thread"."reviewed_reply_id" = "thread"."accepted_reply_id"));

@@ -876,6 +876,11 @@ Crossing: authorization questions, the api's reads and writes.
   An event's payload carries ids, never the name of another element: a
   reader may see one metric of a merge or a move and not the other.
 
+Reviewing an accepted answer requires a visible element, the current accepted
+reply ID and the thread's `review_answer` permission. Curators and admins
+hold this permission by default. A row lock serializes the review with changes
+to the accepted reply.
+
 Tests: `authorization_matrix_security_test`, over the table in
 `apps/api/src/routes/authorization-matrix.ts`: every route and every tool,
 for anonymous, an outsider, a viewer, a curator, an admin, a curator who
